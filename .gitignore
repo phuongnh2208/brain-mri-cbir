@@ -1,0 +1,16 @@
+# Bỏ qua dữ liệu và trọng số nặng
+data/raw/
+data/processed/
+outputs/
+*.mat
+*.pth
+*.pt
+*.onnx
+*.faiss
+
+# Môi trường ảo & cache Python
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
