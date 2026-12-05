@@ -46,6 +46,8 @@ split:
     ncc_threshold: 0.98
     ncc_resize: 128
     orientations: 8
+    layer3_backbone: vit_small_patch14_dinov2.lvd142m
+    cosine_threshold: 0.965
 
 train:
   effective_batch_size: 32

@@ -88,6 +88,26 @@ def ncc_matrix_8orient(vecs: np.ndarray, size: int = NCC_SIZE) -> np.ndarray:
     return best
 
 
+def transform_batch(imgs: np.ndarray, t: int) -> np.ndarray:
+    """Áp phép D4 thứ t (0-7) cho cả lô ảnh (N,H,W); cùng thứ tự với d4_transforms."""
+    flip, k = divmod(t, 4)
+    x = imgs[:, :, ::-1] if flip else imgs
+    return np.rot90(x, k, axes=(1, 2))
+
+
+def ncc_cross_best(q: np.ndarray, g: np.ndarray, size: int = NCC_SIZE, chunk: int = 1000) -> np.ndarray:
+    """Ma trận NCC (nq, ng) lấy max qua 8 hướng của g; q, g: (n, size*size) đã z-score."""
+    nq, ng, d = len(q), len(g), size * size
+    gi = g.reshape(ng, size, size)
+    best = np.full((nq, ng), -1.0, dtype=np.float32)
+    for t in range(8):
+        gt = np.ascontiguousarray(transform_batch(gi, t)).reshape(ng, d)
+        for s in range(0, nq, chunk):
+            blk = (q[s:s + chunk] @ gt.T) / d
+            np.maximum(best[s:s + chunk], blk, out=best[s:s + chunk])
+    return best
+
+
 def find_duplicate_pairs(ncc: np.ndarray, thr: float = 0.98) -> list[tuple[int, int, float]]:
     """Các cặp (i<j) có NCC >= thr."""
     iu, ju = np.triu_indices(ncc.shape[0], k=1)

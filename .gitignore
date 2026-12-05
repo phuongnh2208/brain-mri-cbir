@@ -8,7 +8,8 @@ outputs/
 *.onnx
 *.faiss
 
-# Môi trường ảo & cache Python
+# Môi trường ảo, IDE & cache Python
+.vscode/
 venv/
 .venv/
 __pycache__/
