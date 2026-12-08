@@ -36,6 +36,9 @@ Toàn bộ đặc tả học thuật, quy tắc kỹ thuật và kế hoạch tr
 | **2** | [`docs/sources/01_ho_so_de_tai.md`](docs/sources/01_ho_so_de_tai.md) | **Hồ sơ đề tài:** Mục tiêu nghiên cứu, đặc tả kỹ thuật 3 tác vụ (A, B, C), bảng 5 họ mô hình tại `224×224` và mô hình hóa ngân sách VRAM. |
 | **3** | [`docs/sources/02_chien_luoc_du_lieu.md`](docs/sources/02_chien_luoc_du_lieu.md) | **Chiến lược dữ liệu:** Kiểm toán phả hệ MRI công khai, đặc điểm 3 nhánh (`Figshare`, `BRISC 2025`, `LGG-FLAIR`) & quy trình chống rò rỉ 3 lớp. |
 | **4** | [`docs/sources/03_lo_trinh_va_moc_m1_m5.md`](docs/sources/03_lo_trinh_va_moc_m1_m5.md) | **Lộ trình & Mốc kiểm duyệt:** Kế hoạch chi tiết 14 tuần (`326 giờ`), phân tầng mục tiêu 3 mức, cổng `Go / No-Go` và 5 mốc nghiệm thu `M1–M5`. |
+| **5** | [`TASKS.md`](TASKS.md) | **Checklist tổng thể 14 tuần:** Danh sách đầu việc chi tiết theo tuần, tiêu chuẩn nghiệm thu (`DoD`) và trạng thái thực hiện thực tế. |
+| **6** | [`docs/PROJECT_STRUCTURE.md`](docs/PROJECT_STRUCTURE.md) | **Bản đồ cấu trúc dự án:** Cây thư mục toàn cảnh kèm tóm tắt chức năng ngay sau từng tệp và luồng liên kết dữ liệu. |
+| **7** | [`docs/m1_bao_cao_kiem_toan_du_lieu.md`](docs/m1_bao_cao_kiem_toan_du_lieu.md) | **Báo cáo nghiệm thu Mốc M1:** Kết quả kiểm toán rò rỉ 3 lớp, thống kê khóa `master_manifest.csv` và 4 biểu đồ trực quan. |
 
 ---
 
@@ -53,19 +56,33 @@ brain-mri-cbir/
 │   ├── raw/                          # Dữ liệu gốc tải về (gitignored: figshare/, brisc2025/, lgg_flair/)
 │   ├── processed/                    # Ảnh PNG 8-bit sạch & master_manifest.csv đã khóa split (gitignored)
 │   ├── check_figshare_mat.py         # Đọc tệp .mat (h5py/scipy), chuyển vị .T & xuất ảnh kiểm tra 10 cặp
-│   └── inspect_datasets.py           # Thống kê quy mô, phân bố lớp, PID và kích thước gốc 3 bộ dữ liệu
+│   ├── inspect_datasets.py           # Thống kê quy mô, phân bố lớp, PID và kích thước gốc 3 bộ dữ liệu
+│   ├── dedup_utils.py                # Thư viện lõi lọc trùng Lớp 1 (SHA-256 + PNG 8-bit) & Lớp 2 (NCC 8 hướng D4)
+│   ├── test_dedup_utils.py           # Kiểm thử tốc độ và độ bắt trùng trên 100 ảnh mẫu + 3 bản sao giả
+│   ├── build_manifest.py             # Pipeline Lớp 1 + Lớp 2 toàn tập, chia 70/15/15 + 5-fold & assert 0% rò rỉ
+│   ├── layer3_cluster.py             # Pipeline Lớp 3 (DINOv2 Cosine>=0.965) gom cụm giả-PID & khóa master_manifest.csv
+│   ├── plot_m1_audit.py              # Xuất bộ biểu đồ thống kê tập dữ liệu và kiểm toán rò rỉ Mốc M1
+│   ├── dataset.py                    # BrainMRIDataset & DataLoader đọc master_manifest.csv + Albumentations + assert PID
+│   └── test_dataset.py               # Unit test kiểm thử shape (B,3,224,224), cấm VerticalFlip & tính tất định seed
 ├── docs/
+│   ├── PROJECT_STRUCTURE.md          # Bản đồ cây thư mục kèm chức năng từng tệp trong dự án
+│   ├── m1_bao_cao_kiem_toan_du_lieu.md # Báo cáo nghiệm thu Mốc M1 kèm biểu đồ trong docs/figures/m1/ & w3/
 │   └── sources/                      # Bộ 3 tài liệu thiết kế nguồn của khóa luận
 │       ├── 01_ho_so_de_tai.md
 │       ├── 02_chien_luoc_du_lieu.md
 │       └── 03_lo_trinh_va_moc_m1_m5.md
-├── models/                           # Khởi tạo 5 họ kiến trúc Phân lớp & Phân đoạn (timm, smp, open_clip, peft)
+├── models/
+│   └── classifiers.py                # Factory khởi tạo 5 họ Phân lớp (ResNet-50, ConvNeXt-T, Swin-T, DINOv2, BiomedCLIP+LoRA)
 ├── outputs/                          # Checkpoints, logs CSV/JSON, biểu đồ XAI & kết quả thực nghiệm (gitignored)
 ├── train/
-│   └── benchmark_vram.py             # Đo kiểm VRAM đỉnh thực tế & tốc độ step trên RTX 3050 6GB
+│   ├── benchmark_vram.py             # Đo kiểm VRAM đỉnh thực tế & xuất outputs/vram_benchmark.csv trên RTX 3050 6GB
+│   ├── utils.py                      # Cố định seed toàn cục, tạo thư mục run & lưu git commit hash
+│   ├── metrics_cls.py                # Chỉ số Tác vụ A: Acc, Macro-F1, Per-class F1, ROC-AUC, ECE (15 bins) & Confusion Matrix
+│   └── train_cls.py                  # Huấn luyện Tác vụ A (standard, leakage_control, cv5, week3_suite)
 ├── web/                              # Backend FastAPI (/predict) & giao diện người dùng Streamlit / React
 ├── .gitignore
 ├── README.md
+├── TASKS.md
 └── requirements.txt
 ```
 
@@ -108,20 +125,28 @@ Tải và giải nén 3 nguồn dữ liệu thực nghiệm vào đúng đườn
 
 ---
 
-## 5. Kiểm tra Nhanh Dữ liệu & Benchmark Phần cứng (Tuần 1)
+## 5. Kiểm tra Nhanh Dữ liệu, Kiểm toán Rò rỉ & Huấn luyện Tác vụ A (Tuần 1–3)
 
-Sau khi kích hoạt `.venv`, chạy các script kiểm định nền tảng từ thư mục gốc của dự án:
+Sau khi kích hoạt `.venv`, chạy các script nền tảng từ thư mục gốc của dự án:
 
 ```powershell
 # 1. Kiểm tra đọc & chuyển vị .mat Figshare, xuất ảnh đối chiếu 10 cặp ảnh–mask
 python data/check_figshare_mat.py
-# -> Kết quả lưu tại: outputs/figshare_check_10.png
 
 # 2. Thống kê tổng quan số lượng ảnh, phân bố lớp, PID và kích thước gốc của cả 3 bộ dữ liệu
 python data/inspect_datasets.py
 
-# 3. Đo kiểm VRAM đỉnh thực tế (GB) và thời gian mỗi bước huấn luyện trên RTX 3050 6GB
+# 3. Đo kiểm VRAM đỉnh thực tế (GB) & lưu outputs/vram_benchmark.csv trên RTX 3050 6GB
 python train/benchmark_vram.py
+
+# 4. Chạy đường ống làm sạch & lọc rò rỉ 3 lớp (SHA-256 -> NCC 8 hướng -> DINOv2 Cosine>=0.965), khóa master_manifest.csv
+python -u data/build_manifest.py
+python -u data/layer3_cluster.py
+python -u data/plot_m1_audit.py
+
+# 5. Kiểm thử DataLoader & chạy trọn bộ thực nghiệm Tuần 3 (ResNet-50: patient_split + leakage_control + 5-fold CV)
+python data/test_dataset.py
+python -u train/train_cls.py --model resnet50 --mode week3_suite
 ```
 
 ---

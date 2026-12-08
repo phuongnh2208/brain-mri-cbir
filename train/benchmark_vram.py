@@ -1,3 +1,6 @@
+import csv
+import json
+from pathlib import Path
 import time
 import torch
 import torch.nn as nn
@@ -34,7 +37,12 @@ def measure_step(name: str, model: nn.Module, batch_size: int, is_seg: bool = Fa
             out = model(x)
             if isinstance(out, dict):
                 out = out["logits"]
-            loss = criterion(out, y)
+        if is_seg:
+            with torch.amp.autocast("cuda", enabled=False):
+                loss = criterion(out.float(), y.float())
+        else:
+            with torch.amp.autocast("cuda", dtype=torch.float16):
+                loss = criterion(out, y)
         scaler.scale(loss).backward()
         scaler.step(optimizer)
         scaler.update()
@@ -42,18 +50,26 @@ def measure_step(name: str, model: nn.Module, batch_size: int, is_seg: bool = Fa
     torch.cuda.synchronize()
     elapsed_ms = (time.perf_counter() - t0) / 3 * 1000
     peak_gb = torch.cuda.max_memory_allocated(device) / (1024 ** 3)
-    trainable_m = sum(p.numel() for p in model.parameters() if p.requires_grad) / 1e6
+    total_m = sum(p.numel() for p in model.parameters()) / 1e6
+    trainable_params = [p for p in model.parameters() if p.requires_grad]
+    trainable_m = sum(p.numel() for p in trainable_params) / 1e6
+    grad_ok = all(p.grad is not None for p in trainable_params)
+    assert grad_ok, f"Lỗi mất gradient ở một số tham số của {name}!"
 
     # Giải phóng mô hình khỏi GPU trước khi đo mô hình tiếp theo
-    del model, optimizer, scaler, x, y
+    del model, optimizer, scaler, x, y, trainable_params
     torch.cuda.empty_cache()
 
     return {
         "name": name,
         "bs": batch_size,
+        "accum_steps": 32 // batch_size,
+        "effective_bs": 32,
+        "total_M": round(total_m, 2),
         "trainable_M": round(trainable_m, 2),
         "peak_vram_GB": round(peak_gb, 2),
         "step_ms": round(elapsed_ms, 1),
+        "grad_ok": grad_ok,
     }
 
 
@@ -83,6 +99,7 @@ def main() -> None:
     print("5/8 Đang đo BiomedCLIP ViT-B/16 + LoRA + GC (lần đầu sẽ tải ~350MB cấu hình)...")
     clip_model, _ = open_clip.create_model_from_pretrained("hf-hub:microsoft/BiomedCLIP-PubMedBERT_256-vit_base_patch16_224")
     visual = clip_model.visual
+    del clip_model
     visual.set_grad_checkpointing(True)
     visual.trunk.patch_embed.register_forward_hook(lambda m, i, o: o.requires_grad_(True))
     # trunk là timm ViT: lớp thật tên qkv/proj (không có c_fc/c_proj)
@@ -96,18 +113,43 @@ def main() -> None:
     results.append(measure_step("Seg | ResNet-50 + U-Net", smp.Unet("resnet50", encoder_weights=None, classes=1), batch_size=16, is_seg=True))
 
     print("7/8 Đang đo ConvNeXt-Tiny + UPerNet (Phân đoạn)...")
-    results.append(measure_step("Seg | ConvNeXt-Tiny + UPerNet", smp.UPerNet("tu-convnext_tiny", encoder_weights=None, classes=1), batch_size=8, is_seg=True))
+    seg_cn = smp.UPerNet("tu-convnext_tiny", encoder_weights=None, classes=1)
+    seg_cn.encoder.model.set_grad_checkpointing(True)
+    results.append(measure_step("Seg | ConvNeXt-Tiny + UPerNet (GC)", seg_cn, batch_size=8, is_seg=True))
 
     print("8/8 Đang đo Swin-Tiny + UPerNet (Phân đoạn)...")
-    results.append(measure_step("Seg | Swin-Tiny + UPerNet", smp.UPerNet("tu-swin_tiny_patch4_window7_224", encoder_weights=None, classes=1), batch_size=8, is_seg=True))
+    seg_sw = smp.UPerNet("tu-swin_tiny_patch4_window7_224", encoder_weights=None, classes=1)
+    seg_sw.encoder.model.set_grad_checkpointing(True)
+    results.append(measure_step("Seg | Swin-Tiny + UPerNet (GC)", seg_sw, batch_size=8, is_seg=True))
 
-    # --- IN BẢNG KẾT QUẢ ---
-    print("\n" + "=" * 82)
-    print(f"{'Mô hình':<36} | {'BS':>3} | {'Train(M)':>8} | {'VRAM(GB)':>8} | {'Step(ms)':>8}")
-    print("-" * 82)
+    # --- IN BẢNG KẾT QUẢ & LƯU CSV/JSON ---
+    print("\n" + "=" * 94)
+    print(f"{'Mô hình':<36} | {'BS':>6} | {'Total(M)':>8} | {'Train(M)':>8} | {'VRAM(GB)':>8} | {'Step(ms)':>8}")
+    print("-" * 94)
     for r in results:
-        print(f"{r['name']:<36} | {r['bs']:>3} | {r['trainable_M']:>8.2f} | {r['peak_vram_GB']:>8.2f} | {r['step_ms']:>8.1f}")
-    print("=" * 82)
+        bs_str = f"{r['bs']}x{r['accum_steps']}"
+        print(f"{r['name']:<36} | {bs_str:>6} | {r['total_M']:>8.2f} | {r['trainable_M']:>8.2f} | {r['peak_vram_GB']:>8.2f} | {r['step_ms']:>8.1f}")
+    print("=" * 94)
+
+    out_dir = Path("outputs")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    csv_path = out_dir / "vram_benchmark.csv"
+    json_path = out_dir / "vram_benchmark.json"
+
+    with open(csv_path, "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=list(results[0].keys()))
+        writer.writeheader()
+        writer.writerows(results)
+
+    payload = {
+        "gpu_name": torch.cuda.get_device_name(0),
+        "total_vram_gb": round(torch.cuda.get_device_properties(0).total_memory / (1024 ** 3), 2),
+        "torch_version": torch.__version__,
+        "image_size": "224x224",
+        "results": results,
+    }
+    json_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(f"\nĐã lưu kết quả benchmark tại:\n - {csv_path}\n - {json_path}")
 
 
 if __name__ == "__main__":
