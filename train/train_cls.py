@@ -17,6 +17,9 @@ import sys
 import time
 from pathlib import Path
 
+import matplotlib
+
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import torch
@@ -78,6 +81,8 @@ def train_single_run(
     epochs_override: int | None = None,
     num_workers: int = 2,
     run_tag: str = "",
+    dev_control: str | None = None,
+    evaluate_test: bool = True,
 ) -> dict:
     """Thực thi 1 lượt huấn luyện đầy đủ, chọn best checkpoint trên val và chỉ mở test đúng 1 lần cuối."""
     seed_everything(seed)
@@ -103,10 +108,13 @@ def train_single_run(
         task="cls",
         seed=seed,
         num_workers=num_workers,
+        dev_control=dev_control,
     )
 
     tag_parts = [model_name, source]
-    if random_split_leakage_control:
+    if dev_control:
+        tag_parts.append(f"devctrl_{dev_control}")
+    elif random_split_leakage_control:
         tag_parts.append("random_split_leakage_control")
     elif fold is not None:
         tag_parts.append(f"fold{fold}")
@@ -247,18 +255,13 @@ def train_single_run(
     ckpt = torch.load(ckpt_path, map_location=device, weights_only=False)
     model.load_state_dict(ckpt["state_dict"])
     best_val_metrics = run_evaluation(model, val_loader, eval_criterion, device, class_names)
-    test_metrics = run_evaluation(model, test_loader, eval_criterion, device, class_names)
-
-    plot_confusion_and_reliability(
-        test_metrics,
-        class_names,
-        run_dir / "test_confusion_reliability.png",
-        title=f"{model_name} ({split_info['split_mode']}) — Tập Kiểm thử (Test)",
-    )
+    test_metrics = None
+    if evaluate_test:
+        test_metrics = run_evaluation(model, test_loader, eval_criterion, device, class_names)
 
     # Bỏ _calibration_bins thô khi ghi tóm tắt gọn
     val_clean = {k: v for k, v in best_val_metrics.items() if not k.startswith("_")}
-    test_clean = {k: v for k, v in test_metrics.items() if not k.startswith("_")}
+    test_clean = {k: v for k, v in test_metrics.items() if not k.startswith("_")} if test_metrics is not None else None
 
     summary = {
         "run_dir": run_dir.as_posix(),
@@ -278,10 +281,18 @@ def train_single_run(
         "test_metrics": test_clean,
     }
     (run_dir / "summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
+    if test_metrics is not None:
+        plot_confusion_and_reliability(
+            test_metrics,
+            class_names,
+            run_dir / "test_confusion_reliability.png",
+            title=f"{model_name} ({split_info['split_mode']}) — Tập Kiểm thử (Test)",
+        )
 
+    result_name, result = ("TEST", test_clean) if test_clean is not None else ("VAL", val_clean)
     print(
-        f"--> KẾT QUẢ TEST [{run_dir.name}]: Acc={test_clean['accuracy']*100:.2f}% | "
-        f"Macro-F1={test_clean['macro_f1']*100:.2f}% | ECE={test_clean['ece']:.4f} | "
+        f"--> KẾT QUẢ {result_name} [{run_dir.name}]: Acc={result['accuracy']*100:.2f}% | "
+        f"Macro-F1={result['macro_f1']*100:.2f}% | ECE={result['ece']:.4f} | "
         f"VRAM={peak_vram_gb:.2f}GB | Time={total_train_sec/60:.1f}m",
         flush=True,
     )
@@ -372,8 +383,9 @@ def main() -> None:
     parser.add_argument("--model", type=str, default="resnet50")
     parser.add_argument("--source", type=str, default="figshare")
     parser.add_argument("--split_col", type=str, default="split")
-    parser.add_argument("--mode", type=str, default="standard", choices=["standard", "leakage_control", "cv5", "week3_suite"])
+    parser.add_argument("--mode", type=str, default="standard", choices=["standard", "leakage_control", "dev_control", "cv5", "week3_suite"])
     parser.add_argument("--epochs", type=int, default=None)
+    parser.add_argument("--smoke", action="store_true", help="Chạy thử một epoch, chỉ đánh giá validation")
     parser.add_argument("--seed", type=int, default=None)
     parser.add_argument("--workers", type=int, default=2)
     args = parser.parse_args()
@@ -382,7 +394,21 @@ def main() -> None:
     seed = int(args.seed if args.seed is not None else cfg["project"]["seeds"][0])
 
     if args.mode == "standard":
-        train_single_run(cfg, args.model, source=args.source, split_col=args.split_col, seed=seed, epochs_override=args.epochs, num_workers=args.workers)
+        train_single_run(
+            cfg, args.model, source=args.source, split_col=args.split_col, seed=seed,
+            epochs_override=1 if args.smoke else args.epochs, num_workers=args.workers,
+            run_tag="SMOKE1ep" if args.smoke else "", evaluate_test=not args.smoke,
+        )
+        return
+
+    if args.mode == "dev_control":
+        # Đối chứng rò rỉ trên pool phát triển (train+val M1, 196 PID); KHÔNG nạp test chính.
+        out = {}
+        for arm in ("patient", "random"):
+            out[arm] = train_single_run(cfg, args.model, source="figshare", seed=seed, epochs_override=args.epochs, num_workers=args.workers, dev_control=arm)
+        p = Path(cfg["paths"]["outputs_dir"]) / "cls" / f"devctrl_{args.model}_s{seed}_summary.json"
+        p.write_text(json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
+        print(f"Đã lưu {p}", flush=True)
         return
 
     if args.mode == "leakage_control":

@@ -1,0 +1,29 @@
+{
+  "resnet50": {
+    "n": 455,
+    "pointing_game_hit_rate": 0.1516,
+    "cam_energy_in_gt_mask_mean": 0.0851,
+    "gt_mask_area_fraction_mean (chance level of energy)": 0.0167,
+    "empty_cam_count": 0,
+    "energy_in_mask_correct_mean": 0.0882,
+    "energy_in_mask_wrong_mean": 0.058
+  },
+  "convnext_tiny": {
+    "n": 455,
+    "pointing_game_hit_rate": 0.0066,
+    "cam_energy_in_gt_mask_mean": 0.004,
+    "gt_mask_area_fraction_mean (chance level of energy)": 0.0167,
+    "empty_cam_count": 437,
+    "energy_in_mask_correct_mean": 0.0039,
+    "energy_in_mask_wrong_mean": 0.0061
+  },
+  "swin_tiny": {
+    "n": 455,
+    "pointing_game_hit_rate": 0.0659,
+    "cam_energy_in_gt_mask_mean": 0.031,
+    "gt_mask_area_fraction_mean (chance level of energy)": 0.0167,
+    "empty_cam_count": 24,
+    "energy_in_mask_correct_mean": 0.0334,
+    "energy_in_mask_wrong_mean": 0.01
+  }
+}

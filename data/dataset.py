@@ -108,8 +108,58 @@ def prepare_splits_df(
     fold: int | None = None,
     random_split_leakage_control: bool = False,
     seed: int = 42,
+    dev_control: str | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, dict]:
-    """Tách DataFrame train / val / test từ master_manifest.csv kèm kiểm tra assert chống rò rỉ."""
+    """Tách DataFrame train / val / test từ master_manifest.csv kèm kiểm tra assert chống rò rỉ.
+
+    dev_control in {"patient", "random"}: đối chứng rò rỉ CHỈ trên dữ liệu phát triển (split train+val đã khóa của M1,
+    196 PID); tập test chính (split == 'test') KHÔNG được nạp. Hai nhánh dùng cùng pool và cùng quy mô tập.
+    """
+    if dev_control is not None:
+        assert dev_control in ("patient", "random") and source == "figshare"
+        df0 = pd.read_csv(Path(cfg["paths"]["manifest"]), keep_default_na=False)
+        df0["label_id"] = df0["label_id"].astype(int)
+        dev = df0[(df0["source_dataset"] == source) & (df0["split"].isin(["train", "val"]))].reset_index(drop=True)
+        assert not (dev["split"] == "test").any()
+        # Nhánh patient: ~71/14/14 theo PID (7 fold PID: 1 fold test, 1/6 phần còn lại val)
+        sg7 = StratifiedGroupKFold(n_splits=7, shuffle=True, random_state=seed)
+        rem_idx, te_idx = next(sg7.split(dev, dev["label_id"], dev["patient_or_cluster_id"]))
+        rem = dev.iloc[rem_idx].reset_index(drop=True)
+        pat_test = dev.iloc[te_idx].reset_index(drop=True)
+        sg6 = StratifiedGroupKFold(n_splits=6, shuffle=True, random_state=seed)
+        tr_idx, va_idx = next(sg6.split(rem, rem["label_id"], rem["patient_or_cluster_id"]))
+        pat_train, pat_val = rem.iloc[tr_idx].reset_index(drop=True), rem.iloc[va_idx].reset_index(drop=True)
+        if dev_control == "patient":
+            train_df, val_df, test_df = pat_train, pat_val, pat_test
+        else:
+            # Nhánh random: cùng pool, cùng số mẫu val/test, chia ngẫu nhiên phân tầng theo lát cắt (bỏ qua PID)
+            n_te, n_va = len(pat_test), len(pat_val)
+            s1 = StratifiedShuffleSplit(n_splits=1, test_size=n_te, random_state=seed)
+            a, b = next(s1.split(dev, dev["label_id"]))
+            rem_r, test_df = dev.iloc[a].reset_index(drop=True), dev.iloc[b].reset_index(drop=True)
+            s2 = StratifiedShuffleSplit(n_splits=1, test_size=n_va, random_state=seed)
+            a, b = next(s2.split(rem_r, rem_r["label_id"]))
+            train_df, val_df = rem_r.iloc[a].reset_index(drop=True), rem_r.iloc[b].reset_index(drop=True)
+        P = lambda d: set(d["patient_or_cluster_id"])
+        leak_tt = P(train_df) & P(test_df)
+        leak_tv = P(train_df) & P(val_df)
+        if dev_control == "patient":
+            assert not leak_tt and not leak_tv and not (P(val_df) & P(test_df)), "Rò rỉ PID ở nhánh patient!"
+        lc = lambda d: np.bincount(d["label_id"].to_numpy(), minlength=3).tolist()
+        info = {
+            "split_mode": f"dev_control_{dev_control}",
+            "pool": "figshare split in {train,val} (locked test excluded)",
+            "pool_samples": len(dev), "pool_pids": dev["patient_or_cluster_id"].nunique(),
+            "train_samples": len(train_df), "val_samples": len(val_df), "test_samples": len(test_df),
+            "train_pids": len(P(train_df)), "val_pids": len(P(val_df)), "test_pids": len(P(test_df)),
+            "label_counts_train_val_test[glioma,meningioma,pituitary]": [lc(train_df), lc(val_df), lc(test_df)],
+            "leaked_pids_train_test": len(leak_tt),
+            "leaked_pids_train_val": len(leak_tv),
+            "leaked_test_images": int(test_df["patient_or_cluster_id"].isin(leak_tt).sum()),
+            "leaked_test_images_pct": round(100.0 * test_df["patient_or_cluster_id"].isin(leak_tt).sum() / len(test_df), 2),
+        }
+        return train_df, val_df, test_df, info
+
     manifest_path = Path(cfg["paths"]["manifest"])
     df = pd.read_csv(manifest_path, keep_default_na=False)
     df["label_id"] = df["label_id"].astype(int)
@@ -197,6 +247,7 @@ def build_dataloaders(
     task: str = "cls",
     seed: int = 42,
     num_workers: int = 2,
+    dev_control: str | None = None,
 ) -> tuple[DataLoader, DataLoader, DataLoader, dict]:
     """Khởi tạo bộ 3 DataLoader (train, val, test) tất định theo seed."""
     train_df, val_df, test_df, info = prepare_splits_df(
@@ -206,6 +257,7 @@ def build_dataloaders(
         fold=fold,
         random_split_leakage_control=random_split_leakage_control,
         seed=seed,
+        dev_control=dev_control,
     )
     tf_train = get_transforms(cfg, is_train=True, norm_mode=norm_mode)
     tf_eval = get_transforms(cfg, is_train=False, norm_mode=norm_mode)
