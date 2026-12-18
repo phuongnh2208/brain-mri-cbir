@@ -1,0 +1,272 @@
+[
+  {
+    "id": "figshare_209",
+    "patient_id": "fig_100820",
+    "source_dataset": "figshare",
+    "class_label": "glioma",
+    "sequence": "T1-CE",
+    "plane": "T1-CE",
+    "width": 512,
+    "height": 512,
+    "image_url": "/assets/samples/images/figshare_209.png",
+    "mask_url": "/assets/samples/masks/figshare_209.png",
+    "tumor_area_pct": 6.2,
+    "roi_bbox": {
+      "x": 0.2734,
+      "y": 0.123,
+      "w": 0.2988,
+      "h": 0.3477
+    },
+    "is_quick_sample": true
+  },
+  {
+    "id": "figshare_718",
+    "patient_id": "fig_101020",
+    "source_dataset": "figshare",
+    "class_label": "glioma",
+    "sequence": "T1-CE",
+    "plane": "T1-CE",
+    "width": 512,
+    "height": 512,
+    "image_url": "/assets/samples/images/figshare_718.png",
+    "mask_url": "/assets/samples/masks/figshare_718.png",
+    "tumor_area_pct": 2.16,
+    "roi_bbox": {
+      "x": 0.5762,
+      "y": 0.5664,
+      "w": 0.1523,
+      "h": 0.2148
+    },
+    "is_quick_sample": true
+  },
+  {
+    "id": "figshare_725",
+    "patient_id": "fig_103148",
+    "source_dataset": "figshare",
+    "class_label": "glioma",
+    "sequence": "T1-CE",
+    "plane": "T1-CE",
+    "width": 512,
+    "height": 512,
+    "image_url": "/assets/samples/images/figshare_725.png",
+    "mask_url": "/assets/samples/masks/figshare_725.png",
+    "tumor_area_pct": 1.49,
+    "roi_bbox": {
+      "x": 0.3262,
+      "y": 0.4297,
+      "w": 0.1621,
+      "h": 0.125
+    },
+    "is_quick_sample": false
+  },
+  {
+    "id": "figshare_729",
+    "patient_id": "fig_106494",
+    "source_dataset": "figshare",
+    "class_label": "glioma",
+    "sequence": "T1-CE",
+    "plane": "T1-CE",
+    "width": 512,
+    "height": 512,
+    "image_url": "/assets/samples/images/figshare_729.png",
+    "mask_url": "/assets/samples/masks/figshare_729.png",
+    "tumor_area_pct": 1.02,
+    "roi_bbox": {
+      "x": 0.2656,
+      "y": 0.4766,
+      "w": 0.1289,
+      "h": 0.1328
+    },
+    "is_quick_sample": false
+  },
+  {
+    "id": "figshare_1",
+    "patient_id": "fig_100360",
+    "source_dataset": "figshare",
+    "class_label": "meningioma",
+    "sequence": "T1-CE",
+    "plane": "T1-CE",
+    "width": 512,
+    "height": 512,
+    "image_url": "/assets/samples/images/figshare_1.png",
+    "mask_url": "/assets/samples/masks/figshare_1.png",
+    "tumor_area_pct": 1.74,
+    "roi_bbox": {
+      "x": 0.5215,
+      "y": 0.3438,
+      "w": 0.2207,
+      "h": 0.1504
+    },
+    "is_quick_sample": true
+  },
+  {
+    "id": "figshare_6",
+    "patient_id": "fig_100572",
+    "source_dataset": "figshare",
+    "class_label": "meningioma",
+    "sequence": "T1-CE",
+    "plane": "T1-CE",
+    "width": 512,
+    "height": 512,
+    "image_url": "/assets/samples/images/figshare_6.png",
+    "mask_url": "/assets/samples/masks/figshare_6.png",
+    "tumor_area_pct": 0.83,
+    "roi_bbox": {
+      "x": 0.5039,
+      "y": 0.3555,
+      "w": 0.1094,
+      "h": 0.1211
+    },
+    "is_quick_sample": true
+  },
+  {
+    "id": "figshare_9",
+    "patient_id": "fig_101016",
+    "source_dataset": "figshare",
+    "class_label": "meningioma",
+    "sequence": "T1-CE",
+    "plane": "T1-CE",
+    "width": 512,
+    "height": 512,
+    "image_url": "/assets/samples/images/figshare_9.png",
+    "mask_url": "/assets/samples/masks/figshare_9.png",
+    "tumor_area_pct": 1.28,
+    "roi_bbox": {
+      "x": 0.4082,
+      "y": 0.498,
+      "w": 0.1504,
+      "h": 0.125
+    },
+    "is_quick_sample": false
+  },
+  {
+    "id": "figshare_16",
+    "patient_id": "fig_101127",
+    "source_dataset": "figshare",
+    "class_label": "meningioma",
+    "sequence": "T1-CE",
+    "plane": "T1-CE",
+    "width": 512,
+    "height": 512,
+    "image_url": "/assets/samples/images/figshare_16.png",
+    "mask_url": "/assets/samples/masks/figshare_16.png",
+    "tumor_area_pct": 0.26,
+    "roi_bbox": {
+      "x": 0.4629,
+      "y": 0.3789,
+      "w": 0.0762,
+      "h": 0.0449
+    },
+    "is_quick_sample": false
+  },
+  {
+    "id": "figshare_59",
+    "patient_id": "fig_58392",
+    "source_dataset": "figshare",
+    "class_label": "pituitary",
+    "sequence": "T1-CE",
+    "plane": "T1-CE",
+    "width": 512,
+    "height": 512,
+    "image_url": "/assets/samples/images/figshare_59.png",
+    "mask_url": "/assets/samples/masks/figshare_59.png",
+    "tumor_area_pct": 1.11,
+    "roi_bbox": {
+      "x": 0.4219,
+      "y": 0.4414,
+      "w": 0.1309,
+      "h": 0.127
+    },
+    "is_quick_sample": true
+  },
+  {
+    "id": "figshare_709",
+    "patient_id": "fig_105936",
+    "source_dataset": "figshare",
+    "class_label": "pituitary",
+    "sequence": "T1-CE",
+    "plane": "T1-CE",
+    "width": 512,
+    "height": 512,
+    "image_url": "/assets/samples/images/figshare_709.png",
+    "mask_url": "/assets/samples/masks/figshare_709.png",
+    "tumor_area_pct": 0.51,
+    "roi_bbox": {
+      "x": 0.4121,
+      "y": 0.3203,
+      "w": 0.0879,
+      "h": 0.0957
+    },
+    "is_quick_sample": false
+  },
+  {
+    "id": "figshare_712",
+    "patient_id": "fig_106062",
+    "source_dataset": "figshare",
+    "class_label": "pituitary",
+    "sequence": "T1-CE",
+    "plane": "T1-CE",
+    "width": 512,
+    "height": 512,
+    "image_url": "/assets/samples/images/figshare_712.png",
+    "mask_url": "/assets/samples/masks/figshare_712.png",
+    "tumor_area_pct": 1.02,
+    "roi_bbox": {
+      "x": 0.4121,
+      "y": 0.3086,
+      "w": 0.1406,
+      "h": 0.0996
+    },
+    "is_quick_sample": false
+  },
+  {
+    "id": "figshare_926",
+    "patient_id": "fig_107495",
+    "source_dataset": "figshare",
+    "class_label": "pituitary",
+    "sequence": "T1-CE",
+    "plane": "T1-CE",
+    "width": 512,
+    "height": 512,
+    "image_url": "/assets/samples/images/figshare_926.png",
+    "mask_url": "/assets/samples/masks/figshare_926.png",
+    "tumor_area_pct": 0.5,
+    "roi_bbox": {
+      "x": 0.4609,
+      "y": 0.3711,
+      "w": 0.0859,
+      "h": 0.0723
+    },
+    "is_quick_sample": false
+  },
+  {
+    "id": "brisc2025_test_00561_no_ax_t1",
+    "patient_id": "brisc_cl_00227",
+    "source_dataset": "brisc2025",
+    "class_label": "no_tumor",
+    "sequence": "T1",
+    "plane": "axial",
+    "width": 216,
+    "height": 369,
+    "image_url": "/assets/samples/images/brisc2025_test_00561_no_ax_t1.png",
+    "mask_url": null,
+    "tumor_area_pct": 0.0,
+    "roi_bbox": null,
+    "is_quick_sample": true
+  },
+  {
+    "id": "brisc2025_test_00562_no_ax_t1",
+    "patient_id": "brisc_cl_00228",
+    "source_dataset": "brisc2025",
+    "class_label": "no_tumor",
+    "sequence": "T1",
+    "plane": "axial",
+    "width": 216,
+    "height": 369,
+    "image_url": "/assets/samples/images/brisc2025_test_00562_no_ax_t1.png",
+    "mask_url": null,
+    "tumor_area_pct": 0.0,
+    "roi_bbox": null,
+    "is_quick_sample": false
+  }
+]

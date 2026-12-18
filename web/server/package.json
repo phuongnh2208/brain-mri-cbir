@@ -1,0 +1,16 @@
+{
+  "name": "brain-mri-cbir-server",
+  "version": "1.0.0",
+  "description": "Node.js API Gateway & Model Adapter for Brain MRI CBIR Thesis Web App",
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/index.js",
+    "start": "node src/index.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "multer": "^1.4.5-lts.1"
+  }
+}
