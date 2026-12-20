@@ -34,19 +34,19 @@ from models.classifiers import build_classifier  # noqa: E402
 LEGACY_TARGETS = False  # True = tái lập cấu hình cũ (Giai đoạn 2) để đối chiếu
 
 
-def target_layer(model) -> tuple[torch.nn.Module, bool]:
-    """Trả (module, is_nhwc). Quy tắc (Giai đoạn 3, chọn trên VALIDATION theo nguyên lý bảo toàn):
+def target_layer(model, legacy_targets: bool = False) -> tuple[torch.nn.Module, bool, str]:
+    """Trả (module, is_nhwc, layer_name). Quy tắc (Giai đoạn 3, chọn trên VALIDATION theo nguyên lý bảo toàn):
     lớp không gian cuối cùng mà từ đó tới logit là (xấp xỉ) tuyến tính, sao cho sum g*A = logit - bias.
     """
     b = model.backbone
     if model.model_name == "resnet50":
-        return b.layer4[-1], False
+        return b.layer4[-1], False, "backbone.layer4[-1]"
     if model.model_name == "convnext_tiny":
-        return b.stages[-1], False  # + ln_sigma_detach_hook trên head.norm (xem GradCAMPlusPlus)
+        return b.stages[-1], False, "backbone.stages[-1]"
     if model.model_name == "swin_tiny":
-        if LEGACY_TARGETS:
-            return b.layers[-1].blocks[-1].norm1, True
-        return b.norm, True  # LayerNorm cuối (NHWC) -> avgpool -> fc: tuyến tính chính xác
+        if legacy_targets:
+            return b.layers[-1].blocks[-1].norm1, True, "backbone.layers[-1].blocks[-1].norm1"
+        return b.norm, True, "backbone.norm"
     raise ValueError(f"Grad-CAM++ chưa hỗ trợ {model.model_name} (ViT DINOv2/BiomedCLIP dùng Attention Rollout, ngoài phạm vi Tuần 4)")
 
 
@@ -70,29 +70,42 @@ def ln_sigma_detach_hook(mod, inp, out):
 
 
 class GradCAMPlusPlus:
-    def __init__(self, model) -> None:
+    def __init__(self, model, legacy_targets: bool | None = None) -> None:
         self.model = model.eval()
-        layer, self.nhwc = target_layer(model)
+        self.legacy_targets = LEGACY_TARGETS if legacy_targets is None else bool(legacy_targets)
+        self.layer, self.nhwc, self.target_layer_name = target_layer(model, legacy_targets=self.legacy_targets)
+        self.gradient_rule = "standard_autograd"
         self.act = None
         self.grad = None
-        self.h = layer.register_forward_hook(self._fwd)
+        self.h = self.layer.register_forward_hook(self._fwd)
         self.h_ln = None
-        if model.model_name == "convnext_tiny" and not LEGACY_TARGETS:
+        if model.model_name == "convnext_tiny" and not self.legacy_targets:
             self.h_ln = model.backbone.head.norm.register_forward_hook(ln_sigma_detach_hook)
+            self.gradient_rule = "modified_gradient_ln_sigma_detach"
 
     def _fwd(self, m, i, out) -> None:
         self.act = out
         out.register_hook(lambda g: setattr(self, "grad", g))
 
     def close(self) -> None:
-        self.h.remove()
+        if self.h is not None:
+            self.h.remove()
+            self.h = None
         if self.h_ln is not None:
             self.h_ln.remove()
+            self.h_ln = None
+
+    def __enter__(self) -> "GradCAMPlusPlus":
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        self.close()
 
     def __call__(self, x: torch.Tensor, class_idx: int | None = None) -> tuple[np.ndarray, int, np.ndarray]:
         """x: (1,3,H,W). Trả (cam[H,W] ∈ [0,1], class_explained, probs)."""
         self.model.zero_grad(set_to_none=True)
         logits = self.model(x)
+        self.last_logits = logits.detach()
         probs = torch.softmax(logits.float(), -1)[0].detach().cpu().numpy()
         c = int(logits.argmax(1).item()) if class_idx is None else int(class_idx)
         logits[0, c].backward()
@@ -128,10 +141,16 @@ def load_run(run_dir: Path, device):
     return m.eval(), cfg, ck["class_names"]
 
 
-def prep(cfg, norm_mode, path: str, device):
-    gray = cv2.imread(path, cv2.IMREAD_GRAYSCALE)
+def _imread_gray_safe(path: str | Path) -> np.ndarray:
+    arr = np.fromfile(str(path), dtype=np.uint8)
+    gray = cv2.imdecode(arr, cv2.IMREAD_GRAYSCALE)
     if gray is None:
         raise FileNotFoundError(path)
+    return gray
+
+
+def prep(cfg, norm_mode, path: str, device):
+    gray = _imread_gray_safe(path)
     rgb = np.stack([gray] * 3, -1)
     t = get_transforms(cfg, is_train=False, norm_mode=norm_mode)(image=rgb)["image"].unsqueeze(0).to(device)
     height, width = t.shape[-2:]
@@ -148,9 +167,7 @@ def overlay(disp: np.ndarray, cam: np.ndarray) -> np.ndarray:
 
 
 def read_mask(path: str, shape: tuple[int, int]) -> np.ndarray:
-    mask = cv2.imread(path, cv2.IMREAD_GRAYSCALE)
-    if mask is None:
-        raise FileNotFoundError(path)
+    mask = _imread_gray_safe(path)
     height, width = shape
     return cv2.resize((mask > 127).astype(np.uint8), (width, height), interpolation=cv2.INTER_NEAREST).astype(bool)
 

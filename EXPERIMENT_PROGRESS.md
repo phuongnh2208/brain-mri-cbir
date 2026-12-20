@@ -91,3 +91,28 @@ Thư mục: `outputs/thesis_experiments/03_scientific_review/` — `generalizati
 - **fig_103673:** nhãn meningioma thống nhất giữa `.mat`, manifest và 37 ảnh BRISC liên kết; không thuộc 3 cặp xung đột. U nhỏ (1.06%) nằm ở đường giữa — hình học giống pituitary (giả thuyết shortcut, chưa kiểm chứng).
 - **Grad-CAM++:** code đúng công thức (khớp bản float64, hook = autograd). Nguyên nhân gốc: ConvNeXt có LayerNorm sau pooling ⇒ Σ g·A ≡ 0 (định lý Euler); Swin dùng target layer không phải biểu diễn mà classifier đọc. Đã sửa `train/xai.py` (Swin → `backbone.norm`; ConvNeXt → hook σ-detach cho `head.norm`; cờ `--legacy-targets`). `tests/test_xai_gradcampp.py`: 3/3 PASS. **Chưa chạy lại trên Test** — Gemini chạy theo `GRADCAM_RUNBOOK.md`.
 - Script mới: `train/stage3_patient_stats.py`, `train/stage3_patient_103673.py`, `train/xai_diagnose.py`. Không đổi manifest / split / checkpoint; không commit.
+
+
+---
+
+## Giai đoạn 3.1 — Post-Review Fixes & Final Grad-CAM++ Evaluation (2026-12-20)
+
+- **Sửa logic liên kết BRISC của `fig_103673` (`train/stage3_patient_103673.py`, `patient_103673_verified.csv`):**
+  - Tập A (`ncc_fig_pid == fig_103673`): `37` ảnh (có `1` ảnh dưới ngưỡng `brisc2025_train_02284_me_sa_t1`: `NCC=0.6038`, `DINOv2 cos=0.8569`, cụm `brisc_cl_00955` — **không liên kết hợp lệ**).
+  - Tập B (`NCC >= 0.98`): `28` ảnh (`28/28 meningioma`).
+  - Tập C (`patient_or_cluster_id == fig_103673` sau lớp 3, không trùng pixel): `36` ảnh (`36/36 meningioma`).
+  - Phân rã rời nhau của tập C (`36`): `28` trực tiếp L2 `NCC >= 0.98` (26 có thêm `DINOv2 >= 0.965`, 2 chỉ NCC) + `8` trực tiếp L3 `DINOv2 >= 0.965` mới (`NCC ∈ [0.9507, 0.9791]`) + `0` gián tiếp qua cụm (`E = 0`), `0` trùng pixel (`F = 0`).
+- **Tỷ lệ thu hẹp Val–Test gap khi tạm bỏ riêng `fig_103673` (số chưa làm tròn, không diễn giải nhân quả, không loại khỏi Test):**
+  - ResNet-50: **42.15%** (`0.045195 / 0.107220`), ConvNeXt-Tiny: **59.05%** (`0.048708 / 0.082488`), Swin-Tiny: **41.06%** (`0.046708 / 0.113755`).
+- **Bootstrap consistency (`train/stage3_patient_stats.py`):** Đã bổ sung đầy đủ 8 nhóm assert (Image ID duy nhất & đồng nhất, Patient ID đồng nhất, GT & class mapping đồng nhất, xác suất hữu hạn, tổng ≈ 1, argmax = pred_id) → **ALL ASSERTS PASSED**, kết quả paired cluster bootstrap giữ nguyên (`seed=20261220, B=10000`).
+- **Sửa diagnostic & unit test Grad-CAM++ (`train/xai.py`, `train/xai_diagnose.py`, `tests/test_xai_gradcampp.py`):**
+  - Cấu hình `legacy` vs `corrected` tách bạch hoàn toàn bằng `GradCAMPlusPlus(model, legacy_targets=...)` + context manager gỡ sạch hook kể cả khi có exception; assert không trùng hook và không có sigma-detach hook trong `legacy`; sửa đọc ảnh an toàn Unicode (`cv2.imdecode(np.fromfile(...))`).
+  - `tests/test_xai_gradcampp.py`: **3/3 PASS**. Validation 18 ảnh: Formula Error `≤ 2.38e-6`, Forward Error `≤ 1.19e-7`.
+- **Đánh giá chính thức Grad-CAM++ Legacy vs Corrected trên 455 ảnh Test (`train/stage3_gradcam_eval_test.py`):**
+  - **Forward equivalence:** `0/455` ảnh đổi lớp dự đoán ở cả 3 mô hình (`max |Δlogit|`: ResNet `0.0`, Swin `0.0`, ConvNeXt `7.15e-7`).
+  - **Empty CAM (455 ảnh):** ResNet `0 → 0`; ConvNeXt `437 (96.04%) → 0 (0.00%)`; Swin `24 (5.27%) → 0 (0.00%)`.
+  - **Pointing Game / Energy in Mask (toàn bộ 455 ảnh, mức ngẫu nhiên `0.0167`):**
+    - ResNet-50: `15.16% / 0.0851` (không đổi).
+    - ConvNeXt-Tiny: `0.66% / 0.0040` (legacy) → **`31.65% / 0.0725`** (corrected, `modified_gradient_ln_sigma_detach`).
+    - Swin-Tiny: `6.59% / 0.0310` (legacy `norm1`) → **`4.40% / 0.0315`** (corrected `backbone.norm`, `standard_autograd`).
+  - Đã xuất đủ báo cáo tại `outputs/thesis_experiments/03_scientific_review/` (`gradcam_legacy/`, `gradcam_corrected/`, `gradcam_comparison.csv`, `gradcam_comparison_report_vi.md`, `figures/gradcam_compare_*.png`) và bản sao không định danh tại `docs/experiments/03_scientific_review/`. Chưa commit.

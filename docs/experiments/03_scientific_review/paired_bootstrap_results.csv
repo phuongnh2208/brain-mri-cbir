@@ -1,0 +1,7 @@
+model_a,model_b,metric,observed_diff,boot_mean_diff,ci95_low,ci95_high,p_two_sided_boot,ci_excludes_0,n_boot,seed,resample_unit,draws_with_missing_class
+ConvNeXt-Tiny,ResNet-50,accuracy,0.022,0.0224,-0.0294,0.0723,0.4008,False,10000,20261220,"patient_id (37 PID, with replacement)",0
+ConvNeXt-Tiny,ResNet-50,macro_f1,0.0243,0.0266,-0.0256,0.0785,0.3066,False,10000,20261220,"patient_id (37 PID, with replacement)",0
+ConvNeXt-Tiny,Swin-Tiny,accuracy,0.022,0.0224,-0.0185,0.0632,0.2932,False,10000,20261220,"patient_id (37 PID, with replacement)",0
+ConvNeXt-Tiny,Swin-Tiny,macro_f1,0.0257,0.0276,-0.0138,0.0706,0.1924,False,10000,20261220,"patient_id (37 PID, with replacement)",0
+ResNet-50,Swin-Tiny,accuracy,0.0,0.0,-0.0267,0.0263,1.0,False,10000,20261220,"patient_id (37 PID, with replacement)",0
+ResNet-50,Swin-Tiny,macro_f1,0.0015,0.001,-0.0296,0.03,0.9268,False,10000,20261220,"patient_id (37 PID, with replacement)",0
