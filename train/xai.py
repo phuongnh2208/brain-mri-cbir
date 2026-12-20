@@ -2,8 +2,10 @@
 
 Cài đặt thủ công (không phụ thuộc thư viện ngoài). Lớp mục tiêu:
   resnet50      -> backbone.layer4[-1]            (NCHW 7x7)
-  convnext_tiny -> backbone.stages[-1]            (NCHW 7x7)
-  swin_tiny     -> backbone.layers[-1].blocks[-1].norm1 (NHWC 7x7, trước attention cuối)
+  convnext_tiny -> backbone.stages[-1]            (NCHW 7x7) + sigma của head.norm coi là hằng (ln_sigma_detach_hook)
+  swin_tiny     -> backbone.norm                  (NHWC 7x7, LayerNorm cuối trước avgpool+fc)
+  (--legacy-targets: cấu hình cũ GĐ2 — ConvNeXt không hook, Swin layers[-1].blocks[-1].norm1)
+  Lý do: xem outputs/thesis_experiments/03_scientific_review/gradcam_debug_report.md
 Lớp được giải thích mặc định = lớp DỰ ĐOÁN (logit của lớp đó). Chạy FP32, model.eval().
 Mask GT chỉ dùng để ĐO chất lượng bản đồ (không dùng cho CBIR / chọn model).
 """
@@ -29,16 +31,42 @@ from data.dataset import get_transforms  # noqa: E402
 from models.classifiers import build_classifier  # noqa: E402
 
 
+LEGACY_TARGETS = False  # True = tái lập cấu hình cũ (Giai đoạn 2) để đối chiếu
+
+
 def target_layer(model) -> tuple[torch.nn.Module, bool]:
-    """Trả (module, is_nhwc)."""
+    """Trả (module, is_nhwc). Quy tắc (Giai đoạn 3, chọn trên VALIDATION theo nguyên lý bảo toàn):
+    lớp không gian cuối cùng mà từ đó tới logit là (xấp xỉ) tuyến tính, sao cho sum g*A = logit - bias.
+    """
     b = model.backbone
     if model.model_name == "resnet50":
         return b.layer4[-1], False
     if model.model_name == "convnext_tiny":
-        return b.stages[-1], False
+        return b.stages[-1], False  # + ln_sigma_detach_hook trên head.norm (xem GradCAMPlusPlus)
     if model.model_name == "swin_tiny":
-        return b.layers[-1].blocks[-1].norm1, True
+        if LEGACY_TARGETS:
+            return b.layers[-1].blocks[-1].norm1, True
+        return b.norm, True  # LayerNorm cuối (NHWC) -> avgpool -> fc: tuyến tính chính xác
     raise ValueError(f"Grad-CAM++ chưa hỗ trợ {model.model_name} (ViT DINOv2/BiomedCLIP dùng Attention Rollout, ngoài phạm vi Tuần 4)")
+
+
+def ln_sigma_detach_hook(mod, inp, out):
+    """Forward hook cho LayerNorm SAU global-pool (ConvNeXt head.norm).
+
+    Giá trị forward giữ nguyên tuyệt đối; chỉ coi sigma (độ lệch chuẩn theo kênh) là hằng số khi lấy đạo hàm
+    (quy tắc LN của Ali et al., ICML 2022). Lý do: LN(lambda*p + mu*1) = LN(p) => theo định lý Euler,
+    sum_k g_k * sum_ij A_k(ij) = 0 với mọi ảnh, nên mọi bản đồ dạng gradient x activation tại stages[-1]
+    có tổng không gian triệt tiêu (đã đo: |sum g*A| ~ 5e-7 so với logit ~ 2.2). Với sigma cố định, đầu
+    pool -> (p - mean)/sigma -> fc là tuyến tính theo A, nên sum g*A = logit - bias (bảo toàn).
+    """
+    x = inp[0]
+    mu = x.mean(1, keepdim=True)
+    var = (x - mu).pow(2).mean(1, keepdim=True).detach()
+    y = (x - mu) / torch.sqrt(var + mod.eps)
+    y = y * mod.weight.view(1, -1, 1, 1) + mod.bias.view(1, -1, 1, 1)
+    if not torch.allclose(y, out, atol=1e-4, rtol=1e-4):
+        raise RuntimeError("ln_sigma_detach_hook làm thay đổi forward")
+    return y
 
 
 class GradCAMPlusPlus:
@@ -48,6 +76,9 @@ class GradCAMPlusPlus:
         self.act = None
         self.grad = None
         self.h = layer.register_forward_hook(self._fwd)
+        self.h_ln = None
+        if model.model_name == "convnext_tiny" and not LEGACY_TARGETS:
+            self.h_ln = model.backbone.head.norm.register_forward_hook(ln_sigma_detach_hook)
 
     def _fwd(self, m, i, out) -> None:
         self.act = out
@@ -55,6 +86,8 @@ class GradCAMPlusPlus:
 
     def close(self) -> None:
         self.h.remove()
+        if self.h_ln is not None:
+            self.h_ln.remove()
 
     def __call__(self, x: torch.Tensor, class_idx: int | None = None) -> tuple[np.ndarray, int, np.ndarray]:
         """x: (1,3,H,W). Trả (cam[H,W] ∈ [0,1], class_explained, probs)."""
@@ -63,7 +96,11 @@ class GradCAMPlusPlus:
         probs = torch.softmax(logits.float(), -1)[0].detach().cpu().numpy()
         c = int(logits.argmax(1).item()) if class_idx is None else int(class_idx)
         logits[0, c].backward()
-        A, g = self.act.detach(), self.grad.detach()
+        if self.grad is None:
+            raise RuntimeError("Không có gradient tại lớp mục tiêu (kiểm tra torch.no_grad / requires_grad)")
+        A, g = self.act.detach().float(), self.grad.detach().float()
+        if not (torch.isfinite(A).all() and torch.isfinite(g).all()):
+            raise ValueError("Activation/gradient không hữu hạn")
         if self.nhwc:
             A, g = A.permute(0, 3, 1, 2), g.permute(0, 3, 1, 2)
         sumA = A.sum(dim=(2, 3), keepdim=True)
@@ -142,7 +179,10 @@ def main() -> None:
     ap.add_argument("--run_dirs", nargs="+", required=True, help="Thư mục run (cần predictions_test.csv từ eval_cls.py)")
     ap.add_argument("--out", default="docs/figures/w4")
     ap.add_argument("--figures-only", action="store_true", help="Vẽ lại hình từ checkpoint, giữ kết quả định lượng đã lưu")
+    ap.add_argument("--legacy-targets", action="store_true", help="Cấu hình cũ Giai đoạn 2 (để đối chiếu)")
     a = ap.parse_args()
+    global LEGACY_TARGETS
+    LEGACY_TARGETS = a.legacy_targets
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)

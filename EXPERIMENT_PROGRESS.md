@@ -78,3 +78,16 @@
 3. **Bước tiếp theo (`Giai đoạn 2/3` — Tác vụ B: Phân đoạn khối u):**
    - Xây dựng `models/segmenters.py`, `train/losses_seg.py` (`BCE + Soft Dice` tính ngoài autocast ở `FP32`), `train/metrics_seg.py` (`Tumor-Only Dice`, `Mean IoU`, `HD95`) và `train/train_seg.py`.
    - Huấn luyện baseline **`ResNet-50 + U-Net`** trên `Figshare` (`split`: `2.151 / 458 / 455`) trước, quét ngưỡng $\tau \in [0.35, 0.65]$ trên `val`, khóa tập `test` chỉ đánh giá 1 lần cuối.
+
+
+---
+
+## Giai đoạn 3 — Phản biện khoa học & debug Grad-CAM++ (2026-12-20)
+
+Thư mục: `outputs/thesis_experiments/03_scientific_review/` — `generalization_analysis.md`, `patient_103673_analysis.md`, `gradcam_debug_report.md`, `GRADCAM_RUNBOOK.md`, `patient_sensitivity.csv`, `paired_bootstrap_results.csv`, `overall_metric_views.csv`, `stats_summary.json`, `gradcam_debug/`.
+
+- **Tổng quát hóa:** không có lỗi checkpoint selection / metric / preprocessing / leakage. Bỏ riêng `fig_103673` (phân tích độ nhạy) nâng Macro-F1 lên 93.05 / 95.84 / 93.06 (ResNet / ConvNeXt / Swin). Patient-level Macro-F1: 89.6 / 94.2 / 92.0. ConvNeXt xếp hạng 1 trong 37/37 lần LOPO.
+- **Paired cluster bootstrap** (37 PID, B=10 000, seed 20261220): không cặp nào có CI 95% của chênh lệch loại trừ 0 (ConvNeXt−ResNet ΔF1 +2.43 [−2.56, +7.85]; ConvNeXt−Swin +2.57 [−1.38, +7.06]; ResNet−Swin +0.15 [−2.96, +3.00]).
+- **fig_103673:** nhãn meningioma thống nhất giữa `.mat`, manifest và 37 ảnh BRISC liên kết; không thuộc 3 cặp xung đột. U nhỏ (1.06%) nằm ở đường giữa — hình học giống pituitary (giả thuyết shortcut, chưa kiểm chứng).
+- **Grad-CAM++:** code đúng công thức (khớp bản float64, hook = autograd). Nguyên nhân gốc: ConvNeXt có LayerNorm sau pooling ⇒ Σ g·A ≡ 0 (định lý Euler); Swin dùng target layer không phải biểu diễn mà classifier đọc. Đã sửa `train/xai.py` (Swin → `backbone.norm`; ConvNeXt → hook σ-detach cho `head.norm`; cờ `--legacy-targets`). `tests/test_xai_gradcampp.py`: 3/3 PASS. **Chưa chạy lại trên Test** — Gemini chạy theo `GRADCAM_RUNBOOK.md`.
+- Script mới: `train/stage3_patient_stats.py`, `train/stage3_patient_103673.py`, `train/xai_diagnose.py`. Không đổi manifest / split / checkpoint; không commit.
