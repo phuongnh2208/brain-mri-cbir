@@ -1,0 +1,3 @@
+output: outputs/thesis_experiments/04_global_retrieval
+models: [resnet50, convnext_tiny, swin_tiny, dinov2_vits14, biomedclip_vitb16]
+batch_size: 8

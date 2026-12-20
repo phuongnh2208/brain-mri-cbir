@@ -1,0 +1,6 @@
+version: "4.4.2-v1"
+cache_root: outputs/thesis_experiments/04_global_retrieval/val
+output: outputs/thesis_experiments/04_4_morphology
+seed: 20261220
+random_repeats: 1000
+bootstrap_repeats: 10000

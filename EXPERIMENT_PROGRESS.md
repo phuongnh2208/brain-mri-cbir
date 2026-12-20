@@ -116,3 +116,49 @@ Thư mục: `outputs/thesis_experiments/03_scientific_review/` — `generalizati
     - ConvNeXt-Tiny: `0.66% / 0.0040` (legacy) → **`31.65% / 0.0725`** (corrected, `modified_gradient_ln_sigma_detach`).
     - Swin-Tiny: `6.59% / 0.0310` (legacy `norm1`) → **`4.40% / 0.0315`** (corrected `backbone.norm`, `standard_autograd`).
   - Đã xuất đủ báo cáo tại `outputs/thesis_experiments/03_scientific_review/` (`gradcam_legacy/`, `gradcam_corrected/`, `gradcam_comparison.csv`, `gradcam_comparison_report_vi.md`, `figures/gradcam_compare_*.png`) và bản sao không định danh tại `docs/experiments/03_scientific_review/`. Chưa commit.
+
+## Giai đoạn 4.1 — Global Image Retrieval · IMPLEMENTED / READY TO RUN
+
+Figshare có 3.064 ảnh thuộc 233 PID (Train 2.151, Validation 458, Test 455). Đã kiểm tra gallery Train và query Validation tách biệt theo PID, image_id và h_pix. Pipeline FP32 xuất kết quả image-level và patient-diverse riêng cho từng encoder và baseline random.
+
+8 unit test PASS. Smoke trên 30 ảnh Train và 6 ảnh Validation đã đo chiều vector ResNet-50 2048, ConvNeXt-Tiny 768, Swin-Tiny 768, DINOv2 384 và BiomedCLIP 512. Ba encoder đầu dùng checkpoint Figshare; hai encoder sau dùng pretrained frozen. Chưa chạy Validation đầy đủ, chưa chọn encoder, Test còn đóng.
+
+Lệnh chạy, protocol và bàn giao ở `outputs/thesis_experiments/04_global_retrieval/STAGE4_{RUNBOOK,PROTOCOL,HANDOFF}.md`.
+
+## Giai đoạn 4.2 — Full Global Retrieval Validation · `VALIDATION COMPLETED / PENDING SCIENTIFIC REVIEW` (2026-12-20)
+
+- **Dữ liệu chính thức:** Gallery Train `2.151` ảnh (`162` PID), Query Validation `458` ảnh (`34` PID, `3` lớp), `0` giao PID/`image_id`/`h_pix`; `master_manifest.csv` giữ nguyên SHA-256; `smoke/` tách biệt; **chưa chạy Test**.
+- **Kết quả Validation (Image-level, GPU RTX 3050 6GB, FP32, FAISS `IndexFlatIP` CPU):**
+  - **ConvNeXt-Tiny** (`768d`): `P@1 = 0.9935`, `P@5 = 0.9935`, `P@10 = 0.9935`, `mAP = 0.9955`, `Macro-mAP = 0.9944`, `Patient-mAP = 0.9945`, `nDCG@10 = 0.9935`, Latency `20.90 ms`, VRAM `130.90 MiB` *(Patient-diverse `mAP = 0.9952`)*.
+  - **ResNet-50** (`2048d`): `P@1 = 0.9935`, `P@5 = 0.9926`, `P@10 = 0.9926`, `mAP = 0.9919`, `Macro-mAP = 0.9904`, `Patient-mAP = 0.9655`, `nDCG@10 = 0.9926`, Latency `23.02 ms`, VRAM `101.26 MiB` *(Patient-diverse `mAP = 0.9927`)*.
+  - **Swin-Tiny** (`768d`): `P@1 = 0.9956`, `P@5 = 0.9904`, `P@10 = 0.9902`, `mAP = 0.9919`, `Macro-mAP = 0.9889`, `Patient-mAP = 0.9865`, `nDCG@10 = 0.9908`, Latency `25.37 ms`, VRAM `133.18 MiB` *(Patient-diverse `mAP = 0.9897`)*.
+  - **BiomedCLIP ViT-B/16** (`512d`, frozen): `P@1 = 0.8996`, `P@5 = 0.8742`, `P@10 = 0.8526`, `mAP = 0.5685`, `Macro-mAP = 0.5416`, `Patient-mAP = 0.5350`, `nDCG@10 = 0.8620`, Latency `27.67 ms`, VRAM `345.55 MiB` *(Patient-diverse `mAP = 0.6784`)*.
+  - **DINOv2 ViT-S/14** (`384d`, frozen): `P@1 = 0.8362`, `P@5 = 0.8096`, `P@10 = 0.7832`, `mAP = 0.4732`, `Macro-mAP = 0.4478`, `Patient-mAP = 0.4501`, `nDCG@10 = 0.7952`, Latency `22.79 ms`, VRAM `96.66 MiB` *(Patient-diverse `mAP = 0.6110`)*.
+  - **Random baseline**: `P@1 = 0.3472`, `P@5 = 0.3668`, `P@10 = 0.3697`, `mAP = 0.3641`, `Macro-mAP = 0.3348`, `Patient-mAP = 0.3408`, `nDCG@10 = 0.3673` *(Patient-diverse `mAP = 0.3770`)*.
+- **Kiểm tra toàn vẹn:** `cbir.check_global --split val` (`PASS`, 6/6 OK), `cbir.visualize_global --split val` (`PASS`, 34 file PNG/SVG), xác minh độc lập embedding/L2/FAISS/mAP/SVG Top-5 đều **PASS**.
+- **Sự cố kỹ thuật đã ghi nhận:** Chạy `--model all` một tiến trình trên Windows thoát mã `-1073740791` sau 2 encoder đầu; chạy từng encoder riêng rồi tổng hợp `--model all` hoàn tất sạch (`exit code 0`).
+- **Ứng viên đề xuất theo protocol (chờ Codex phản biện Giai đoạn 4.3 trước khi khóa Test):** `convnext_tiny`.
+- **Tệp báo cáo & tổng hợp:** `outputs/thesis_experiments/04_global_retrieval/{global_retrieval_report_vi.md,STAGE4_REVIEW_FOR_CODEX.md,stage4_run_summary.json}`, `val/summary.csv`, `val/figures/`.
+
+## Giai đoạn 4.4.2 — Morphological Retrieval Evaluation · `IMPLEMENTED / READY FOR VALIDATION (PENDING PROTOCOL LOCK)` (2026-12-20)
+
+- **Phiên bản protocol:** `4.4.2-v1` (`configs/morphology.yaml`, `seed = 20261220`, `random_repeats = 1000`, `bootstrap_repeats = 10000`). Phạm vi: tương đồng hình học đường bao khối u 2D (không khẳng định tương đồng lâm sàng, kích thước vật lý hay hình thái 3D; chấm mù bác sĩ nằm ngoài phạm vi bắt buộc hiện tại).
+- **Tệp đã triển khai:** `cbir/{morphology_features,morphology_relevance,morphology_metrics,evaluate_morphology,check_morphology,visualize_morphology}.py`, `configs/morphology.yaml`, `tests/test_morphology.py`. Tái sử dụng trực tiếp cache FP32 L2 của 5 encoder từ Giai đoạn 4.2 trên CPU; GT mask chỉ vào bộ chấm, không thay đổi thứ hạng cosine của encoder.
+- **Kiểm thử:**
+  - `tests/test_morphology.py`: **6/6 PASS** (`0.107s`).
+  - Train-only smoke test (`52` gallery / `6` query, `0` giao PID): `evaluate_morphology --split smoke` (`EXIT_CODE=0`), `check_morphology --split smoke` (`PASS`, `5 encoders, 52 gallery, 6 queries, 150 example ranks`), `visualize_morphology --split smoke` (`EXIT_CODE=0`, `9` hình PNG 300 DPI).
+  - Đủ 12 biến thể độ nhạy × 2 chế độ gain (`continuous`, `graded`) × 2 chế độ xếp hạng (`image`, `patient_diverse`), kèm `random`, `random_uniform_pid`, `bootstrap.csv`, `leave_one_pid_out.csv`, `area_strata.csv`.
+- **Kiểm soát phạm vi:** Chưa chạy Full Validation (khóa bởi `--protocol-locked` cho tới khi chốt quy tắc lựa chọn encoder); Tập Test còn đóng; `master_manifest.csv` giữ nguyên SHA-256.
+- **Tài liệu bàn giao:** `outputs/thesis_experiments/04_4_morphology/{STAGE4_4_DECISIONS.md,STAGE4_4_TEST_REPORT.md,STAGE4_4_RUNBOOK.md,STAGE4_4_HANDOFF.md}`.
+
+## Giai đoạn 4.3 — Scientific review · Đã phản biện trên Validation
+
+- Kiểm toán đủ 458 query × 2.151 gallery cho năm encoder và baseline random ở hai chế độ. Không phát hiện giao PID/ID/hash pixel hoặc nhầm cache smoke. Chênh mAP NumPy float64 so với kết quả lưu dưới 0,000001; các ảnh gần hòa có thể đổi thứ hạng.
+- ConvNeXt có 455/458 query AP=1 (31/34 PID hoàn hảo). Ba CI 95% chênh mAP giữa các encoder fine-tune đều chứa 0 (10.000 bootstrap PID ghép cặp). Giữ ConvNeXt chính, ResNet đối chứng; chưa khóa encoder cuối cùng.
+- Đã chuyển đường chạy Windows `--model all` sang tiến trình con theo encoder. Chưa xác định nguyên nhân native crash. Báo cáo, kiểm toán, sáu biểu đồ, protocol đề xuất 4.4 và bàn giao ở `outputs/thesis_experiments/04_global_retrieval/scientific_review/`. Test còn đóng.
+
+## Giai đoạn 4.4.1 — Morphological Retrieval Protocol Review · PENDING DECISION
+
+Đã đối chiếu tài liệu khoa học và kiểm toán 2.151 ảnh/mask Train Figshare: tất cả 512×512, không mask rỗng, ba mask có hai thành phần, tất cả thiếu nhãn mặt phẳng. Không có sai khác pixel giữa PNG và MAT sau phép xuất quy định. Kỳ vọng nDCG@10 ngẫu nhiên trong lớp có trung vị 0,525–0,598 trên Train với gain liên tục đề xuất. Đây là kiểm tra độ phân biệt của thước đo, chưa phải kết quả encoder.
+
+Sáu tài liệu tại `outputs/thesis_experiments/04_4_morphology/` xác định proxy hình học, endpoint chính nDCG@10 cùng lớp, baseline, kiểm soát ROI Oracle và chiến lược so đủ năm encoder. Sẵn sàng viết bộ chấm; chờ duyệt tiêu chí trước khi chạy Validation. Test đóng.
