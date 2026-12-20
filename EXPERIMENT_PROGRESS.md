@@ -34,20 +34,21 @@
 
 ### Đường dẫn kết quả đã lưu (`outputs/thesis_experiments/01_dataset_audit/`)
 - Báo cáo tổng hợp: `outputs/thesis_experiments/01_dataset_audit/dataset_audit_report.md`
-- JSON kiểm toán đầy đủ: `outputs/thesis_experiments/01_dataset_audit/audit_summary.json`
+- Báo cáo điều tra NCC & Lớp 3: `outputs/thesis_experiments/01_dataset_audit/dedup_investigation_report.md`
+- JSON kiểm toán & xác minh:
+  - `outputs/thesis_experiments/01_dataset_audit/audit_summary.json`
+  - `outputs/thesis_experiments/01_dataset_audit/dedup_verification.json`
 - Bảng CSV (`tables/`):
-  - `01_source_dedup_patients.csv`
-  - `02_class_distribution_by_source.csv`
-  - `03_split_distribution_by_class.csv`
-  - `04_mask_and_path_verification.csv`
-  - `05_actual_training_runs.csv`
+  - `01_source_dedup_patients.csv` → `05_actual_training_runs.csv`
+  - `06_top10_brisc00026_vs_figshare.csv` (Top-10 cho `brisc2025_test_00026_gl_ax_t1`: Top-1 là `figshare_2380`, `NCC = 0,996644`)
+  - `07_brisc_figshare_ncc_mapping.csv` (Bảng ánh xạ đầy đủ `6.000` ảnh BRISC → `matched_figshare_image_id`, `matched_figshare_pid`, `ncc_score`, `best_transformation`; xác minh `2.086/2.086` liên kết `NCC ≥ 0,98` khớp 100%, `0` lỗi PID, `max_diff = 0.0`)
 - Biểu đồ (`figures/`):
-  - `fig01_class_distribution.png`
-  - `fig02_split_distribution.png`
-  - `fig03_dedup_before_after.png`
-  - `fig04_representative_classes.png`
-  - `fig05_mri_mask_overlay.png`
-  - `fig06_duplicate_near_duplicate_examples.png`
+  - `fig01_class_distribution.png` → `fig05_mri_mask_overlay.png`
+  - `fig06_duplicate_near_duplicate_examples.png` *(đã vẽ lại bằng `data/verify_dedup_links.py` với đúng cặp ảnh khớp trực tiếp cho cả 3 lớp, kèm ảnh căn chỉnh & bản đồ sai khác tuyệt đối)*
+
+### Ghi chú điều tra sự cố hình `fig06` (Đã khép lại)
+- **Nguyên nhân:** Chỉ là lỗi chọn ảnh khi vẽ hình trong `audit_dataset_v1.py` (lấy `fig_same_pid.iloc[0]` → `figshare_2373`, thực tế chỉ có `NCC = 0,5265`, thay vì ảnh khớp thật `figshare_2380` có `NCC = 0,9966`).
+- **Xác minh thuật toán & dữ liệu:** `build_manifest.py`, `dedup_utils.py`, `layer3_cluster.py`, `master_manifest.csv` và toàn bộ 13 lượt huấn luyện trước đó **không bị lỗi** và **không cần chạy lại**.
 
 ---
 
