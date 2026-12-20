@@ -33,37 +33,73 @@ export function Header({
   }, []);
 
   return (
-    <header className="sticky top-0 z-30 border-b border-gray-200 bg-white/95 backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-        {/* Brand (nowrap, no line-wrap clutter) */}
-        <div className="flex min-w-0 items-center gap-2.5">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 bg-gray-50 text-blue-700">
-            <Scan size={18} weight="bold" />
+    <header className="sticky top-0 z-30 border-b-[1.5px] border-navy/15 bg-cream/95 backdrop-blur-md">
+      {/* Signature 5-Color Palette Ribbon */}
+      <div className="grid h-1 w-full grid-cols-5">
+        <div className="bg-navy" />
+        <div className="bg-sky-pastel" />
+        <div className="bg-marigold" />
+        <div className="bg-coral" />
+        <div className="bg-sage" />
+      </div>
+
+      <div className="mx-auto flex h-15 max-w-[1460px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+        {/* Brand Identity */}
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border-[1.5px] border-navy bg-navy text-cream shadow-[0_2px_0_0_#D94E41]">
+            <Scan size={19} weight="bold" />
+            <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full border-[1.5px] border-cream bg-coral" />
           </div>
-          <div className="flex min-w-0 items-baseline gap-2">
-            <h1 className="whitespace-nowrap text-[15px] font-semibold tracking-tight text-gray-900">
-              Brain MRI CBIR
-            </h1>
-            <span className="hidden text-xs text-gray-300 xl:inline">/</span>
-            <span className="hidden truncate text-xs text-gray-500 xl:inline">
-              Phân lớp, Phân đoạn &amp; Truy xuất Ảnh Tương tự
-            </span>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h1 className="whitespace-nowrap text-[15.5px] font-bold tracking-tight text-navy">
+                Brain MRI CBIR
+              </h1>
+              <span className="hidden rounded-full border border-navy/15 bg-sky-pastel/60 px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wide text-navy sm:inline-block">
+                CLINICAL STUDIO
+              </span>
+            </div>
+            <p className="hidden truncate text-[11px] font-medium text-navy-muted lg:block">
+              Phân lớp khối u · Phân đoạn ROI · Truy xuất ca tương tự
+            </p>
           </div>
         </div>
 
-        {/* Right Controls (compact, single-line) */}
+        {/* Center 3-Task Pipeline Strip (Desktop) */}
+        <div className="hidden items-center gap-1.5 rounded-full border border-navy/15 bg-white px-2.5 py-1 shadow-2xs xl:flex">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-coral-soft px-2.5 py-0.5 text-[11px] font-semibold text-navy">
+            <span className="h-2 w-2 rounded-full bg-coral" />
+            A · Phân lớp
+          </span>
+          <span className="text-xs text-navy/30">→</span>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-pastel/55 px-2.5 py-0.5 text-[11px] font-semibold text-navy">
+            <span className="h-2 w-2 rounded-full bg-navy" />
+            B · Phân đoạn
+          </span>
+          <span className="text-xs text-navy/30">→</span>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-sage/50 px-2.5 py-0.5 text-[11px] font-semibold text-navy">
+            <span className="h-2 w-2 rounded-full bg-sage-deep" />
+            C · CBIR
+          </span>
+        </div>
+
+        {/* Right Controls */}
         <div className="flex shrink-0 items-center gap-2">
           {/* Model Status */}
           <div
             title={health?.message || 'Trạng thái dịch vụ suy luận'}
-            className="hidden items-center gap-1.5 whitespace-nowrap rounded-md border border-gray-200 bg-gray-50 px-2.5 py-1.5 text-xs font-medium text-gray-700 sm:flex"
+            className={`hidden items-center gap-1.5 whitespace-nowrap rounded-lg border-[1.5px] px-2.5 py-1.5 text-xs font-semibold text-navy sm:flex ${
+              isLive
+                ? 'border-navy/20 bg-sage/45'
+                : 'border-navy/20 bg-marigold/55'
+            }`}
           >
             <span
-              className={`h-2 w-2 shrink-0 rounded-full ${
-                isLive ? 'bg-emerald-600' : 'bg-amber-500'
+              className={`h-2 w-2 shrink-0 rounded-full border border-navy/30 ${
+                isLive ? 'bg-sage-deep' : 'bg-coral'
               }`}
             />
-            <HardDrives size={14} weight="regular" className="text-gray-500" />
+            <HardDrives size={14} weight="duotone" className="text-navy" />
             <span>{isLive ? 'Model Live' : 'Mock Mode'}</span>
           </div>
 
@@ -74,9 +110,9 @@ export function Header({
                 type="button"
                 whileTap={{ scale: 0.97 }}
                 onClick={() => setExportOpen((v) => !v)}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-blue-200 bg-blue-50/70 px-2.5 py-1.5 text-xs font-medium text-blue-800 transition-colors hover:border-blue-300 hover:bg-blue-50"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border-[1.5px] border-navy/25 bg-sky-pastel/75 px-3 py-1.5 text-xs font-semibold text-navy shadow-[0_2px_0_0_rgba(41,62,80,0.12)] transition-colors hover:bg-sky-pastel"
               >
-                <Export size={15} weight="regular" />
+                <Export size={15} weight="bold" />
                 <span>Xuất báo cáo</span>
                 <CaretDown
                   size={12}
@@ -92,7 +128,7 @@ export function Header({
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: 4, scale: 0.97 }}
                     transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
-                    className="absolute right-0 mt-1.5 w-52 overflow-hidden rounded-lg border border-gray-200 bg-white py-1 shadow-lg"
+                    className="absolute right-0 mt-2 w-56 overflow-hidden rounded-xl border-[1.5px] border-navy/25 bg-white p-1.5 shadow-xl"
                   >
                     <button
                       type="button"
@@ -100,12 +136,14 @@ export function Header({
                         setExportOpen(false);
                         onPrintPdf();
                       }}
-                      className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs text-gray-700 transition-colors hover:bg-gray-50 hover:text-gray-900"
+                      className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs text-navy transition-colors hover:bg-coral-soft/70"
                     >
-                      <Printer size={15} weight="duotone" className="text-blue-700" />
+                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-navy/15 bg-coral-soft text-coral">
+                        <Printer size={15} weight="duotone" />
+                      </div>
                       <div>
-                        <p className="font-medium">In / Lưu báo cáo PDF</p>
-                        <p className="text-[10.5px] text-gray-400">Phiếu kết quả khổ A4</p>
+                        <p className="font-semibold text-navy">In / Lưu báo cáo PDF</p>
+                        <p className="text-[10.5px] text-navy-muted">Phiếu kết quả khổ A4</p>
                       </div>
                     </button>
                     <button
@@ -114,12 +152,14 @@ export function Header({
                         setExportOpen(false);
                         onExportJson();
                       }}
-                      className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs text-gray-700 transition-colors hover:bg-gray-50 hover:text-gray-900"
+                      className="mt-0.5 flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs text-navy transition-colors hover:bg-sky-soft"
                     >
-                      <Code size={15} weight="duotone" className="text-gray-600" />
+                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-navy/15 bg-sky-pastel/60 text-navy">
+                        <Code size={15} weight="duotone" />
+                      </div>
                       <div>
-                        <p className="font-medium">Tải dữ liệu JSON</p>
-                        <p className="text-[10.5px] text-gray-400">Log cấu trúc API đầy đủ</p>
+                        <p className="font-semibold text-navy">Tải dữ liệu JSON</p>
+                        <p className="text-[10.5px] text-navy-muted">Log cấu trúc API đầy đủ</p>
                       </div>
                     </button>
                   </motion.div>
@@ -133,12 +173,12 @@ export function Header({
             type="button"
             whileTap={{ scale: 0.97 }}
             onClick={onOpenHistory}
-            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700 transition-colors hover:border-gray-300 hover:bg-gray-50"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border-[1.5px] border-navy/20 bg-white px-2.5 py-1.5 text-xs font-semibold text-navy shadow-[0_2px_0_0_rgba(41,62,80,0.08)] transition-colors hover:bg-cream-subtle"
           >
-            <ClockCounterClockwise size={15} weight="regular" />
+            <ClockCounterClockwise size={15} weight="bold" className="text-coral" />
             <span className="hidden sm:inline">Lịch sử</span>
             {historyCount > 0 && (
-              <span className="rounded bg-gray-900 px-1.5 py-0.2 font-mono text-[10px] font-medium text-white tabular-nums">
+              <span className="rounded-md bg-coral px-1.5 py-0.5 font-mono text-[10px] font-semibold text-cream tabular-nums">
                 {historyCount}
               </span>
             )}

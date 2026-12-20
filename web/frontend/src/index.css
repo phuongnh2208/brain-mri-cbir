@@ -1,20 +1,39 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Core User Palette + Shifted Red-Coral Accents */
+  --color-cream: #FFFDF6;
+  --color-cream-subtle: #F7F3E6;
+  --color-sky-pastel: #C7DCEF;
+  --color-sky-soft: #E7F1FA;
+  --color-sky-deep: #7FAAD0;
+  --color-marigold: #F5D785;
+  --color-marigold-soft: #FCF3D4;
+  --color-coral: #D94E41;
+  --color-coral-hover: #C13D31;
+  --color-coral-pastel: #E88279;
+  --color-coral-soft: #FCE8E5;
+  --color-sage: #A8C6AD;
+  --color-sage-soft: #E6F0E8;
+  --color-sage-deep: #4E7A55;
+  --color-navy: #293E50;
+  --color-navy-muted: #566B7D;
 }
 
 @layer base {
   html {
     scroll-behavior: smooth;
     font-family: var(--font-sans);
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 
   body {
-    background-color: #f5f6f8;
-    color: #111827;
+    background-color: #FFFDF6;
+    background-image: radial-gradient(rgba(41, 62, 80, 0.075) 1px, transparent 1px);
+    background-size: 22px 22px;
+    color: #293E50;
   }
 }
 
@@ -22,25 +41,58 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Tactile Editorial Studio Card */
+.studio-card {
+  background-color: #FFFFFF;
+  border: 1.5px solid rgba(41, 62, 80, 0.18);
+  border-radius: 1rem;
+  box-shadow:
+    0 3px 0 0 rgba(41, 62, 80, 0.07),
+    0 10px 24px -12px rgba(41, 62, 80, 0.1);
+}
+
+.studio-btn-primary {
+  background-color: #D94E41;
+  color: #FFFDF6;
+  border: 1.5px solid #293E50;
+  box-shadow: 0 2.5px 0 0 #293E50;
+  transition:
+    background-color 0.15s ease,
+    transform 0.12s ease,
+    box-shadow 0.12s ease;
+}
+
+.studio-btn-primary:hover:not(:disabled) {
+  background-color: #C13D31;
+  transform: translateY(-1px);
+  box-shadow: 0 3.5px 0 0 #293E50;
+}
+
+.studio-btn-primary:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 0 #293E50;
+}
+
 /* Refined clinical range slider */
 input[type="range"].clinical-slider {
   -webkit-appearance: none;
   appearance: none;
-  height: 4px;
+  height: 6px;
   border-radius: 9999px;
-  background: #d1d5db;
+  background: #E7F1FA;
+  border: 1px solid rgba(41, 62, 80, 0.22);
   outline: none;
 }
 
 input[type="range"].clinical-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 15px;
-  height: 15px;
+  width: 17px;
+  height: 17px;
   border-radius: 50%;
-  background: #1d4ed8;
-  border: 2.5px solid #ffffff;
-  box-shadow: 0 1px 4px rgba(17, 24, 39, 0.25);
+  background: #D94E41;
+  border: 2px solid #293E50;
+  box-shadow: 0 1px 3px rgba(41, 62, 80, 0.25);
   cursor: pointer;
   transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -50,18 +102,18 @@ input[type="range"].clinical-slider::-webkit-slider-thumb:hover {
 }
 
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
 }
 ::-webkit-scrollbar-track {
-  background: transparent;
+  background: #FFFDF6;
 }
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: rgba(41, 62, 80, 0.24);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: rgba(41, 62, 80, 0.42);
 }
 
 @media print {
@@ -72,6 +124,7 @@ input[type="range"].clinical-slider::-webkit-slider-thumb:hover {
 
   body {
     background-color: #ffffff !important;
+    background-image: none !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
