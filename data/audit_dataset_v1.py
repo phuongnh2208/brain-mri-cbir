@@ -548,85 +548,70 @@ def plot_fig05_mri_mask_overlay(df: pd.DataFrame) -> Path:
 
 
 def plot_fig06_duplicate_near_duplicate(df: pd.DataFrame) -> Path:
-    """3 hàng × 2 cột minh họa thực tế:
-    1. Lớp 1 (SHA-256 trùng pixel 100% nội bộ BRISC)
-    2. Lớp 2 (NCC >= 0.98 xuyên nguồn BRISC <-> Figshare)
-    3. Lớp 3 (DINOv2 Cosine >= 0.965, NCC < 0.98 — cùng cụm giả-PID xuyên nguồn BRISC <-> Figshare)
+    """Ủy quyền vẽ fig06 cho đường ống xác minh trực tiếp (không bao giờ chọn ảnh theo PID).
+
+    Nếu đã có kết quả xác minh từ data/verify_dedup_links.py (07_brisc_figshare_ncc_mapping.csv
+    và dedup_verification.json), xác minh lại NCC trực tiếp bằng assert trước khi vẽ.
     """
-    id_to_row = {r["image_id"]: r for _, r in df.iterrows()}
+    import sys
 
-    # 1. Layer 1 exact pixel dup in BRISC
-    l1_candidates = df[(df["source_dataset"] == "brisc2025") & (df["dup_of"].astype(str).str.strip() != "")]
-    r1_b = l1_candidates.iloc[0]
-    r1_a = id_to_row[str(r1_b["dup_of"])]
+    sys.path.insert(0, str(ROOT / "data"))
+    import verify_dedup_links as vdl
 
-    # 2. Layer 2 NCC >= 0.98 BRISC <-> Figshare
-    br = df[(df["source_dataset"] == "brisc2025") & (df["split"] != "excluded_dup")]
-    l2_candidates = br[br["ncc_fig_best"].astype(float) >= 0.995]
-    r2_b = l2_candidates.iloc[0]
-    fig_same_pid = df[(df["source_dataset"] == "figshare") & (df["patient_or_cluster_id"] == r2_b["ncc_fig_pid"])]
-    # Pick the Figshare slice of that PID with closest shape/appearance (first match of same class)
-    r2_a = fig_same_pid[fig_same_pid["class_label"] == r2_b["class_label"]].iloc[0] if len(fig_same_pid) else df[df["source_dataset"] == "figshare"].iloc[0]
-
-    # 3. Layer 3 DINOv2 linked BRISC <-> Figshare where NCC < 0.98
-    fig_pids = set(df[df["source_dataset"] == "figshare"]["patient_or_cluster_id"])
-    l3_candidates = br[(br["ncc_fig_best"].astype(float) < 0.98) & (br["patient_or_cluster_id"].isin(fig_pids))]
-    r3_b = l3_candidates.iloc[0]
-    fig_l3 = df[(df["source_dataset"] == "figshare") & (df["patient_or_cluster_id"] == r3_b["patient_or_cluster_id"])]
-    r3_a = fig_l3.iloc[0]
-
-    pairs = [
-        (
-            "Lớp 1 · Trùng pixel 100% (SHA-256 nội bộ BRISC)",
-            r1_a,
-            r1_b,
-            f"Cùng h_pix = {str(r1_a['h_pix'])[:12]}…",
-        ),
-        (
-            "Lớp 2 · Gần trùng xuyên nguồn BRISC ↔ Figshare (NCC ≥ 0,98)",
-            r2_a,
-            r2_b,
-            f"NCC = {float(r2_b['ncc_fig_best']):.4f} · Cùng PID {r2_a['patient_or_cluster_id']}",
-        ),
-        (
-            "Lớp 3 · Lát cắt lân cận cùng bệnh nhân (DINOv2 Cosine ≥ 0,965)",
-            r3_a,
-            r3_b,
-            f"NCC = {float(r3_b['ncc_fig_best']):.3f} (< 0,98) · Nối về PID {r3_a['patient_or_cluster_id']}",
-        ),
-    ]
-
-    fig, axes = plt.subplots(3, 2, figsize=(9.2, 11.2), dpi=200)
-    for row_i, (row_title, ra, rb, note) in enumerate(pairs):
-        for col_i, r in enumerate((ra, rb)):
-            ax = axes[row_i, col_i]
-            im = imread_gray(ROOT / r["image_path"])
-            ax.imshow(im, cmap="gray")
-            tag = "Ảnh gốc / Tham chiếu" if col_i == 0 else "Ảnh trùng / Liên kết phát hiện"
-            ax.set_title(f"{tag}\n{r['source_dataset']} | {r['image_id']}", fontsize=8.8, fontweight="bold")
-            ax.set_xlabel(f"Lớp: {r['class_label']} | PID/Cụm: {r['patient_or_cluster_id']} | split={r['split']}", fontsize=7.8, color="#334155")
-            ax.set_xticks([])
-            ax.set_yticks([])
-        # Centered row banner
-        axes[row_i, 0].text(
-            1.08,
-            1.22,
-            f"{row_title}  —  {note}",
-            transform=axes[row_i, 0].transAxes,
-            ha="center",
-            va="bottom",
-            fontsize=9.2,
-            fontweight="bold",
-            color="#1E3A8A",
-            bbox=dict(boxstyle="round,pad=0.3", facecolor="#EFF6FF", edgecolor="#BFDBFE"),
+    map_csv = TAB_DIR / "07_brisc_figshare_ncc_mapping.csv"
+    ver_json = OUT_DIR / "dedup_verification.json"
+    if not map_csv.is_file() or not ver_json.is_file():
+        raise FileNotFoundError(
+            "Thiếu bảng ánh xạ xác minh (07_brisc_figshare_ncc_mapping.csv / dedup_verification.json). "
+            "Hãy chạy `python data/verify_dedup_links.py` trước để tránh chọn nhầm ảnh theo PID."
         )
 
-    fig.suptitle("Ví dụ thực tế ảnh trùng và gần trùng phát hiện qua 3 lớp lọc rò rỉ", fontsize=12, fontweight="bold", y=1.01)
-    fig.tight_layout(h_pad=2.8)
-    out = FIG_DIR / "fig06_duplicate_near_duplicate_examples.png"
-    fig.savefig(out, bbox_inches="tight", dpi=200)
-    plt.close(fig)
-    return out
+    map_df = pd.read_csv(map_csv, keep_default_na=False)
+    ver = json.loads(ver_json.read_text(encoding="utf-8"))
+    id_to_row = {r["image_id"]: r for _, r in df.iterrows()}
+
+    # Lớp 1: cặp trùng pixel thực sự (assert h_pix khớp & max |Δ| == 0)
+    l1_b = df[(df["source_dataset"] == "brisc2025") & (df["dup_of"].astype(str).str.strip() != "")].iloc[0]
+    l1_a = id_to_row[str(l1_b["dup_of"])]
+    assert l1_a["h_pix"] == l1_b["h_pix"], "Lỗi Lớp 1: h_pix không khớp!"
+
+    # Lớp 2: đọc đúng matched_figshare_image_id (KHÔNG chọn theo PID) và tính lại NCC để assert
+    l2_match = ver["target_investigation"]["actual_top1_match"]
+    l2_bri = id_to_row[ver["target_investigation"]["brisc_image_id"]]
+    l2_fig = id_to_row[l2_match["figshare_image_id"]]
+    recomp_ncc, recomp_t = vdl.ncc_pair_8orient(
+        imread_gray(ROOT / l2_bri["image_path"]),
+        imread_gray(ROOT / l2_fig["image_path"]),
+    )
+    assert abs(recomp_ncc - float(l2_match["ncc_score"])) < 1e-4, (
+        f"Sai lệch NCC Lớp 2: recomputed={recomp_ncc:.6f} vs recorded={l2_match['ncc_score']}"
+    )
+
+    # Lớp 3: đọc đúng cạnh trực tiếp DINOv2 đã xác minh (KHÔNG chọn tùy ý trong cụm)
+    l3_info = ver["layer3_direct_edge_verification"]["displayed_direct_pair"]
+    l3_bri = id_to_row[l3_info["brisc_image_id"]]
+    l3_fig = id_to_row[l3_info["figshare_image_id"]]
+    recomp_l3_ncc, _ = vdl.ncc_pair_8orient(
+        imread_gray(ROOT / l3_bri["image_path"]),
+        imread_gray(ROOT / l3_fig["image_path"]),
+    )
+    assert abs(recomp_l3_ncc - float(l3_info["direct_ncc_8orient"])) < 1e-4, (
+        f"Sai lệch NCC Lớp 3: recomputed={recomp_l3_ncc:.6f} vs recorded={l3_info['direct_ncc_8orient']}"
+    )
+    assert recomp_l3_ncc < 0.98 and float(l3_info["dinov2_cosine_similarity"]) >= 0.965
+
+    return vdl.render_verified_fig06(
+        l1_a=l1_a,
+        l1_b=l1_b,
+        l2_fig=l2_fig,
+        l2_bri=l2_bri,
+        l2_ncc=recomp_ncc,
+        l2_t=recomp_t,
+        l3_fig=l3_fig,
+        l3_bri=l3_bri,
+        l3_cos=float(l3_info["dinov2_cosine_similarity"]),
+        l3_ncc=recomp_l3_ncc,
+    )
 
 
 def main() -> None:

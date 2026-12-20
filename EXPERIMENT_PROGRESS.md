@@ -4,65 +4,77 @@
 
 ---
 
-## 1. Giai đoạn 01 — Kiểm toán & Xác định Phiên bản Bộ dữ liệu (`DONE`)
+## 1. Giai đoạn 01 — Kiểm toán & Xác định Phiên bản Bộ dữ liệu (`COMPLETED / CLOSED`)
 
-- **Ngày thực hiện:** `2026-12-20`
-- **Script mới tạo:** `data/audit_dataset_v1.py`
-- **Lệnh đã chạy:**
+- **Trạng thái:** **ĐÃ KẾT THÚC HOÀN CHỈNH** (`2026-12-20`)
+- **Các script đã tạo:**
+  1. `data/audit_dataset_v1.py` — Kiểm toán 11 hạng mục dữ liệu gốc, manifest, đường dẫn, mặt nạ và xuất `fig01`–`fig06` (đã sửa vĩnh viễn hàm `plot_fig06_duplicate_near_duplicate` để xác minh trực tiếp bằng Image ID + assert, cấm chọn theo PID).
+  2. `data/verify_dedup_links.py` — Xác minh toàn bộ ma trận `6.000 × 3.064` NCC 8 hướng D4, xuất Top-10 cho `brisc2025_test_00026_gl_ax_t1` (`figshare_2380`, `NCC = 0,996644`), xuất bảng ánh xạ đầy đủ từng ảnh BRISC và tìm cạnh trực tiếp DINOv2 Lớp 3 (`1.408` cạnh).
+  3. `data/audit_cross_source_stats.py` — Thống kê chi tiết `2.086` cặp `NCC ≥ 0,98`, tạo 4 ma trận giao thoa xuyên nguồn `Figshare × BRISC` (`split` & `split_2b`, NCC vs DINOv2, ảnh & PID), vẽ `fig07`, và phân rã tập hợp rời nhau `144 / 2.086 / 1.408 / 3.662`.
+  4. `data/test_audit_visualization.py` — Kiểm thử tự động 4/4 `PASSED` đảm bảo NCC hiển thị luôn thuộc đúng hai Image ID được vẽ.
+- **Các lệnh đã chạy (không sửa dữ liệu gốc hay `master_manifest.csv`):**
   ```powershell
   & "d:\Khóa luận tốt nghiệp\brain-mri-cbir\.venv\Scripts\python.exe" "d:\Khóa luận tốt nghiệp\brain-mri-cbir\data\audit_dataset_v1.py"
+  & "d:\Khóa luận tốt nghiệp\brain-mri-cbir\.venv\Scripts\python.exe" -u "d:\Khóa luận tốt nghiệp\brain-mri-cbir\data\verify_dedup_links.py"
+  & "d:\Khóa luận tốt nghiệp\brain-mri-cbir\.venv\Scripts\python.exe" "d:\Khóa luận tốt nghiệp\brain-mri-cbir\data\test_audit_visualization.py"
+  & "d:\Khóa luận tốt nghiệp\brain-mri-cbir\.venv\Scripts\python.exe" -u "d:\Khóa luận tốt nghiệp\brain-mri-cbir\data\audit_cross_source_stats.py"
   ```
-- **Tệp dữ liệu kiểm chứng (không bị chỉnh sửa):**
-  - `data/processed/master_manifest.csv` (`12.993` dòng)
-  - SHA-256 xác minh: `202ce6468793a998d39d3a9401cb6ddef7000c5033cadf3e1ecf5457845314f2` (`match = True` với `master_manifest.csv.sha256` & `outputs/audit/leakage_audit.json`).
+- **Tệp manifest đóng băng (SHA-256 khớp 100%):**
+  `data/processed/master_manifest.csv` (`12.993` dòng, SHA-256 `202ce6468793a998d39d3a9401cb6ddef7000c5033cadf3e1ecf5457845314f2`).
 
-### Số liệu thực tế đã xác minh
-1. **Bộ dữ liệu chính đang sử dụng:** `Figshare` (T1-CE, 3 lớp: `glioma=1.426`, `meningioma=708`, `pituitary=930`, tổng `3.064` ảnh / `233` PID thật, 100% có mask hợp lệ).
-   - `split` (70/15/15 theo PID): **`2.151 train (162 PID) / 458 val (34 PID) / 455 test (37 PID)`**, `0` rò rỉ PID.
-2. **Bộ dữ liệu mở rộng (chưa huấn luyện):** `BRISC 2025` (T1-CE, 4 lớp, `6.000` ảnh gốc, `4.793` mask u, `1.207` `no_tumor` không mask, `0` PID gốc).
-   - Sau Lớp 1 SHA-256: loại `144` ảnh trùng pixel → còn `5.856` ảnh (`2.204` cụm giả-PID sau Lớp 3 DINOv2).
-   - Giao thoa `BRISC ↔ Figshare`: **`3.662 / 5.856` ảnh BRISC (`62,53%`)** liên kết về **`226 / 233` PID của Figshare** (`2.070` qua Lớp 2 NCC ≥ 0,98; thêm liên kết qua Lớp 3 DINOv2 Cosine ≥ 0,965).
-   - `split` (2a — giữ Test gốc, lọc rò rỉ): `1.587 train / 304 val / 992 test` (loại `144` dup + `2.973` leak), `0` giao cụm.
-   - `split_2b` (tái chia 70/15/15 theo cụm): `4.138 train / 838 val / 880 test` (loại `144` dup), `0` giao cụm.
-3. **Bộ dữ liệu đánh giá ngoài nguồn (OOD, chưa chạy):** `LGG-FLAIR` (`3.929` lát / `110` PID TCGA, `split=ood_test`, `1.373` lát có mask u và `2.556` lát mask rỗng, `0` giao PID với Figshare/BRISC).
-4. **Kiểm tra đường dẫn & toàn vẹn file:** `12.993 / 12.993` ảnh và `11.786 / 11.786` mask tồn tại trên đĩa (`0` thiếu); mẫu giải mã kiểm chứng `300` ảnh đạt `0` lỗi đọc, `0` lệch kích thước, `0` lệch cờ `is_empty_mask`.
-5. **Hiện trạng thực nghiệm các tác vụ:**
-   - **Tác vụ A (Phân lớp):** Đã hoàn tất 13 lượt chạy trên **`Figshare`** trong `outputs/cls/` (3 họ chính trên `patient_disjoint_split`: `ResNet-50` Test Acc `89,89%` / F1 `88,54%`; `ConvNeXt-Tiny` Test Acc `92,09%` / F1 `90,96%`; `Swin-Tiny` Test Acc `89,89%` / F1 `88,39%`; kèm 5-fold CV, đối chứng rò rỉ và Grad-CAM++).
-   - **Tác vụ B (Phân đoạn):** Chưa có script huấn luyện (`models/segmenters.py`, `train/train_seg.py`).
-   - **Tác vụ C (CBIR):** Chưa có script (`cbir/` đang trống).
-   - **Web App:** Đã dựng khung React + Node.js (`web/`) ở chế độ `Mock Mode`, chờ gắn FastAPI inference (`web/backend/`).
+### Tóm tắt Số liệu Thực tế đã Khóa
+- **Bộ dữ liệu chính (`Figshare`, 3 lớp, T1-CE):** `3.064` ảnh / `233 PID` thật, 100% có mask hợp lệ. `split` (`70/15/15`): `2.151 train (162 PID) / 458 val (34 PID) / 455 test (37 PID)`, **0% rò rỉ PID thật**. Đã dùng cho 13 lượt chạy Tác vụ A trong `outputs/cls/`.
+- **Bộ mở rộng (`BRISC 2025`, 4 lớp, T1-CE, chưa huấn luyện):** `6.000` ảnh gốc (`4.793` mask u, `1.207` `no_tumor` không mask, `0` PID gốc) → loại `144` trùng pixel L1 → `5.856` ảnh (`2.204` cụm giả-PID). `split` 2a: `1.587 / 304 / 992` (loại thêm `2.973` leak); `split_2b`: `4.138 / 838 / 880` (**0% rò rỉ mức cụm ước lượng**).
+- **Bộ OOD (`LGG-FLAIR`, chưa chạy):** `3.929` lát (`1.373` có mask u, `2.556` mask rỗng) / `110 PID` thật, `split = ood_test`.
+- **Thống kê `2.086` cặp `NCC ≥ 0,98` (BRISC ↔ Figshare):** `2.086` BRISC ID ↔ `1.333` Figshare ID ↔ `204` Figshare PID (`1.092` `hflip + rot0`, `994` `identity`; `2.083` trùng lớp, `3` lệch lớp `pituitary` vs `meningioma`; `0` sai lệch với manifest).
+- **Phân rã tập hợp chính xác trên `6.000` ảnh BRISC (không cộng dồn trùng lặp):**
+  - `A` (Trùng pixel L1) = `144` (giao với `2.086` NCC là `16` ảnh).
+  - `D` (BRISC không trùng pixel liên kết về `226` PID Figshare) = **`3.662`** = `2.070` (trực tiếp L2 NCC) + `44` (gián tiếp L2 & trực tiếp L3) + `11` (chỉ gián tiếp L2) + `1.364` (mới trực tiếp L3 DINOv2; `44 + 1.364 = 1.408` cạnh trực tiếp L3) + `173` (mới gián tiếp L3).
+  - Không liên kết Figshare (không trùng pixel): `2.194` ảnh (`144 + 3.662 + 2.194 = 6.000`).
+- **Giao thoa xuyên nguồn:** Rất lớn (`Figshare Test` giao `BRISC Train` tới `184` ảnh NCC / `381` ảnh L3 trên `split_2b`) → **cấm gộp chung Figshare và BRISC**.
 
-### Đường dẫn kết quả đã lưu (`outputs/thesis_experiments/01_dataset_audit/`)
-- Báo cáo tổng hợp: `outputs/thesis_experiments/01_dataset_audit/dataset_audit_report.md`
-- Báo cáo điều tra NCC & Lớp 3: `outputs/thesis_experiments/01_dataset_audit/dedup_investigation_report.md`
-- JSON kiểm toán & xác minh:
-  - `outputs/thesis_experiments/01_dataset_audit/audit_summary.json`
-  - `outputs/thesis_experiments/01_dataset_audit/dedup_verification.json`
-- Bảng CSV (`tables/`):
-  - `01_source_dedup_patients.csv` → `05_actual_training_runs.csv`
-  - `06_top10_brisc00026_vs_figshare.csv` (Top-10 cho `brisc2025_test_00026_gl_ax_t1`: Top-1 là `figshare_2380`, `NCC = 0,996644`)
-  - `07_brisc_figshare_ncc_mapping.csv` (Bảng ánh xạ đầy đủ `6.000` ảnh BRISC → `matched_figshare_image_id`, `matched_figshare_pid`, `ncc_score`, `best_transformation`; xác minh `2.086/2.086` liên kết `NCC ≥ 0,98` khớp 100%, `0` lỗi PID, `max_diff = 0.0`)
-- Biểu đồ (`figures/`):
-  - `fig01_class_distribution.png` → `fig05_mri_mask_overlay.png`
-  - `fig06_duplicate_near_duplicate_examples.png` *(đã vẽ lại bằng `data/verify_dedup_links.py` với đúng cặp ảnh khớp trực tiếp cho cả 3 lớp, kèm ảnh căn chỉnh & bản đồ sai khác tuyệt đối)*
-
-### Ghi chú điều tra sự cố hình `fig06` (Đã khép lại)
-- **Nguyên nhân:** Chỉ là lỗi chọn ảnh khi vẽ hình trong `audit_dataset_v1.py` (lấy `fig_same_pid.iloc[0]` → `figshare_2373`, thực tế chỉ có `NCC = 0,5265`, thay vì ảnh khớp thật `figshare_2380` có `NCC = 0,9966`).
-- **Xác minh thuật toán & dữ liệu:** `build_manifest.py`, `dedup_utils.py`, `layer3_cluster.py`, `master_manifest.csv` và toàn bộ 13 lượt huấn luyện trước đó **không bị lỗi** và **không cần chạy lại**.
+### Danh mục Kết quả Giai đoạn 1 (`outputs/thesis_experiments/01_dataset_audit/`)
+- **Báo cáo cuối cùng (Tiếng Việt):** `final_dataset_audit_report_vi.md`
+- **Báo cáo điều tra lỗi hình minh họa:** `dedup_investigation_report.md`
+- **Báo cáo kiểm toán ban đầu:** `dataset_audit_report.md`
+- **JSON tổng hợp:** `audit_summary.json`, `dedup_verification.json`, `cross_source_and_set_audit.json`, `stage1_addenda.json`
+- **11 Bảng CSV (`tables/`):** `01_source_dedup_patients.csv` → `11_ncc_ge98_class_mismatch_3pairs.csv`
+  - Bổ sung `10_brisc_unlinked_2194_breakdown.csv`: `2.194` ảnh BRISC chưa liên kết Figshare gồm `no_tumor: 1.197` (0 mask), `glioma: 556`, `meningioma: 375`, `pituitary: 66` (100% các lớp có u đều có mask hợp lệ).
+  - Bổ sung `11_ncc_ge98_class_mismatch_3pairs.csv` & `figures/fig08_ncc_class_mismatch_3pairs.png`: 3 cặp lệch nhãn đều là `Figshare meningioma ↔ BRISC pituitary` (`figshare_229/16/230`, `NCC = 0,9982 / 0,9970 / 0,9890`, ghi nhận khách quan, không sửa nhãn).
+- **8 Biểu đồ (`figures/`):** `fig01` → `fig08`.
 
 ---
 
-## 2. Vấn đề còn tồn tại & Lưu ý quan trọng cho Model tiếp theo
+## 2. Giai đoạn 02 — Đánh giá Mô hình Phân loại MRI Não (`COMPLETED`)
 
-1. **Đường dẫn có dấu tiếng Việt trên Windows (`cv2.imread`):**
-   - Thư mục gốc là `D:\Khóa luận tốt nghiệp\brain-mri-cbir`. `cv2.imread()` trên Windows sẽ **thất bại** nếu truyền đường dẫn tuyệt đối có dấu tiếng Việt (chỉ chạy ổn khi dùng đường dẫn tương đối từ thư mục gốc hoặc dùng `cv2.imdecode(np.fromfile(path, np.uint8), ...)`). Các script mới nên dùng `np.fromfile + cv2.imdecode` hoặc `PIL.Image` để an toàn tuyệt đối.
-2. **Cột `class_label` của `LGG-FLAIR` trong `master_manifest.csv`:**
-   - Toàn bộ `3.929` dòng `lgg_flair` đều ghi `class_label = "glioma"` (kể cả `2.556` lát có `is_empty_mask = True`). Khi đánh giá OOD phân đoạn (`Tumor-Only Dice` vs `All-Slices Dice` & `FMR`), bắt buộc lọc lát có u/không u dựa trên cột **`is_empty_mask`**, không dùng `class_label`.
-3. **Không được gộp `Figshare` và `BRISC 2025` khi huấn luyện:**
-   - `62,53%` ảnh `BRISC` trùng bệnh nhân với `Figshare` (`226/233 PID`). Hai nhánh phải luôn huấn luyện và đánh giá tách biệt; trên `BRISC` nên ưu tiên `split_2b` (`4.138/838/880`) vì `split` 2a bị lệch lớp nặng ở `pituitary` (chỉ còn `44 train / 7 val` sau khi lọc rò rỉ).
-4. **Cột `source_dataset` bị `null` trong `summary.json` của các lượt `outputs/cls/` cũ:**
-   - `train/train_cls.py` không ghi trường `source_dataset` ở top-level `summary.json` (tên nguồn chỉ nằm trong tên thư mục run và `config_snapshot.yaml`), cần lưu ý khi viết script tổng hợp tự động.
-5. **Tệp đang sửa dở trong workspace (chưa commit):**
-   - `train/benchmark_vram.py` có thay đổi cục bộ chưa commit; `data/audit_dataset_v1.py`, `EXPERIMENT_PROGRESS.md` và `outputs/thesis_experiments/01_dataset_audit/` chưa commit theo đúng yêu cầu.
-6. **Bước tiếp theo theo lộ trình (`TASKS.md`):**
-   - Bắt đầu **Giai đoạn 3 (Tác vụ B — Phân đoạn khối u)**: xây dựng `models/segmenters.py`, `train/losses_seg.py` (`BCE + Soft Dice` ép `FP32`), `train/metrics_seg.py` (`Tumor-Only Dice`, `Mean IoU`, `HD95`) và `train/train_seg.py` trên `Figshare` (`ResNet-50 + U-Net` baseline trước).
+- **Ngày hoàn tất:** `2026-12-20`
+- **Script mới tạo & đã chạy:**
+  - `data/audit_stage1_addenda.py` (bổ sung cuối Giai đoạn 1)
+  - `train/eval_stage2_classification.py` (đánh giá chính thức 3 checkpoint trên GPU RTX 3050, 95% Bootstrap CI theo PID, phân tích sai số & xuất 13 hình 300 DPI + SVG)
+- **3 Checkpoint chính thức đã đánh giá (Figshare `split`: Val `458/34 PID`, Test `455/37 PID` — khớp `0,0000` sai lệch với số liệu tham chiếu):**
+  - **ResNet-50** (`best_epoch=27`, `23,51M`, `90,01 MB`, `25,29 ms/ảnh` BS=1, `0,392 GB` VRAM): Val F1 `99,26%` → Test Acc **`89,89%`** *(95% CI: 79,95–96,78%)*, Test Macro-F1 **`88,54%`** *(75,79–96,10%)*, ROC-AUC `93,83%`, ECE **`0,0435`**.
+  - **ConvNeXt-Tiny** (`best_epoch=29`, `27,82M`, `106,21 MB`, `27,27 ms/ảnh` BS=1, `0,505 GB` VRAM): Val F1 `99,21%` → Test Acc **`92,09%`** *(82,59–99,35%)*, Test Macro-F1 **`90,96%`** *(78,19–99,22%)*, ROC-AUC **`94,98%`**, ECE `0,0644`.
+  - **Swin-Tiny** (`best_epoch=4`, `27,52M`, `105,06 MB`, `39,02 ms/ảnh` BS=1, `0,622 GB` VRAM): Val F1 `99,77%` → Test Acc **`89,89%`** *(80,27–97,20%)*, Test Macro-F1 **`88,39%`** *(75,90–96,63%)*, ROC-AUC `93,41%`, ECE `0,0707`.
+- **Phát hiện trọng yếu (chi tiết trong `outputs/thesis_experiments/02_classification/OPUS_REVIEW.md`):**
+  1. `Meningioma` khó nhất (F1 `80,56–87,62%`), cặp nhầm nhiều nhất là `Meningioma → Pituitary` (`61` lỗi/3 model).
+  2. **5/37 bệnh nhân Test chiếm `84,38%` tổng lỗi**; riêng `fig_103673` (`meningioma`, `18` lát) bị cả 3 model đoán sai `18/18` (`42,2%` tổng lỗi Test) — giải thích chính khoảng cách Val–Test `~8–11%`.
+  3. `val` và `test` dùng chung `eval_tf` trong `data/dataset.py#L252-L253` (không có lỗi transform).
+  4. **Grad-CAM++ rỗng:** `ConvNeXt-Tiny` bị **`437/455` (`96,04%`)** CAM rỗng và `Swin-Tiny` bị **`24/455`** do `train/xai.py#L31-L39,L69-L76` (chưa sửa theo yêu cầu, đã bàn giao Opus xem xét).
+
+### Đường dẫn kết quả Giai đoạn 2 (`outputs/thesis_experiments/02_classification/`)
+- `classification_report_vi.md`, `OPUS_REVIEW.md`
+- `classification_metrics.csv`, `per_class_metrics.csv`, `model_complexity.csv`, `patient_error_analysis.csv`, `validation_test_gap.csv`
+- `tables/` (`01_checkpoint_inventory.csv`, `02_slice_per_patient_distribution.csv`, `03_reference_crosscheck.csv`)
+- `predictions/` (`{resnet50,convnext_tiny,swin_tiny}_{val,test}.csv`, `all_models_test_comparison.csv`)
+- `logs/stage2_eval_summary.json`
+- `figures/` (`fig01`–`fig12` PNG 300 DPI + SVG, `fig13_error_analysis_mri_cases.png` — tổng `25` file).
+
+---
+
+## 3. Lưu ý Kỹ thuật & Bước tiếp theo cho Model kế tiếp
+
+1. **Đọc ảnh an toàn với đường dẫn tiếng Việt trên Windows:** Luôn dùng `cv2.imdecode(np.fromfile(str(path), np.uint8), ...)` hoặc `PIL.Image` thay cho `cv2.imread(abs_path)`.
+2. **Đánh giá OOD trên `LGG-FLAIR`:** Bắt buộc dùng cột `is_empty_mask` để phân biệt lát có u (`1.373`) và lát không u (`2.556`), không dùng `class_label` (vì tất cả 3.929 dòng đều ghi `glioma`).
+3. **Bước tiếp theo (`Giai đoạn 2/3` — Tác vụ B: Phân đoạn khối u):**
+   - Xây dựng `models/segmenters.py`, `train/losses_seg.py` (`BCE + Soft Dice` tính ngoài autocast ở `FP32`), `train/metrics_seg.py` (`Tumor-Only Dice`, `Mean IoU`, `HD95`) và `train/train_seg.py`.
+   - Huấn luyện baseline **`ResNet-50 + U-Net`** trên `Figshare` (`split`: `2.151 / 458 / 455`) trước, quét ngưỡng $\tau \in [0.35, 0.65]$ trên `val`, khóa tập `test` chỉ đánh giá 1 lần cuối.
