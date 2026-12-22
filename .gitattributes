@@ -1,0 +1,3 @@
+configs/morphology.yaml text eol=lf
+docs/experiments/04_4_morphology/STAGE4_4_PROTOCOL.md text eol=lf
+docs/experiments/04_4_morphology/STAGE4_4_DECISIONS.md text eol=lf

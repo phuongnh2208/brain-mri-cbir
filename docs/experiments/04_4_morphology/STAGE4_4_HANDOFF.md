@@ -1,0 +1,9 @@
+# Bàn giao 4.4.2.1 · CPU Validation
+
+Protocol lock nằm ở configs/morphology_lock.json. Khóa chứa SHA-256 byte của configs/morphology.yaml và hai tài liệu STAGE4_4_PROTOCOL.md, STAGE4_4_DECISIONS.md trong docs/experiments/04_4_morphology, cùng phiên bản, endpoint, danh sách encoder, seed, số bootstrap và quy tắc Pareto. Verify lock chạy cả trước đánh giá và khi kiểm toán. run.json lưu bản lock dùng trong lượt chạy. Nếu nội dung đã duyệt thay đổi, cần phiên bản protocol mới.
+
+**Quy tắc sai số.** Chấm bằng thứ tự cosine FP32 của FAISS, hòa chính xác lấy image_id tăng dần. Checker tính mọi dot product NumPy float64 từ hai cache, xếp toàn gallery độc lập, đối chiếu từng điểm với điểm FP32 đã lưu (sai số tuyệt đối tối đa 2×10⁻⁶). Khi thứ tự đổi, chỉ dùng thứ tự FP32 đã kiểm nếu sai khác điểm float64 giữa hai ảnh ở cùng vị trí không quá 4×10⁻⁶. Vượt ngưỡng thì báo lỗi. Với điểm cosine ghi CSV từ float32, dung sai đọc lại là 6×10⁻⁸. Với metric/gain, dung sai tuyệt đối và tương đối là 2×10⁻¹⁰. Không bỏ query gần hòa và không nới dung sai metric theo sai khác thứ hạng.
+
+Checker đọc lại mask và metadata, kiểm fit Train, tính lại distance, hai gain, DCG, IDCG, nDCG và khoảng cách trung bình với mã tham chiếu riêng. IDCG image-level xét toàn lớp; IDCG patient-diverse lấy gain cao nhất mỗi PID, còn đại diện thực tế lấy theo thứ hạng cosine. Baseline random và uniform-PID được tái sinh từ seed. Kiểm khóa hàng, số lượng query, vị trí NaN, số mẫu hợp lệ, mean theo lớp và PID cho từng tổ hợp. Lỗi dừng bằng exit code khác 0.
+
+**Bàn giao kết quả.** Báo cáo tất cả model không bị chi phối và tất cả model dẫn đầu từng trục trong encoder_comparison.csv, kể cả hòa. Giữ hai trục riêng, chưa khóa encoder Adaptive Fusion. Đây là đánh giá đường bao u 2D theo pixel. Chỉ công bố số Validation sau khi bộ kiểm độc lập PASS.

@@ -1,0 +1,18 @@
+{
+  "version": "4.4.2.1-v1",
+  "config_sha256": "ae85a4a786ebcadab87b76c158dfedb23a2bef6c97b0ececde8542703d1d0bdb",
+  "decisions_sha256": "59417526c924f13c0ff03653009a78239b916729c3a8d23090069240050763a5",
+  "protocol_sha256": "be0fea8116352fc6cd9bdccae044f6c2e0e4a6b1c31bd91a9ec852957fc493d9",
+  "seed": 20261220,
+  "bootstrap_repeats": 10000,
+  "random_repeats": 1000,
+  "encoders": [
+    "resnet50",
+    "convnext_tiny",
+    "swin_tiny",
+    "dinov2_vits14",
+    "biomedclip_vitb16"
+  ],
+  "endpoint": "main/continuous/image/within_class/mean_query_ndcg10",
+  "selection": "Report the Pareto frontier and all leaders on each axis (semantic mAP, morphology nDCG@10); no composite score, Test selection or single fusion encoder."
+}

@@ -162,3 +162,7 @@ Lệnh chạy, protocol và bàn giao ở `outputs/thesis_experiments/04_global_
 Đã đối chiếu tài liệu khoa học và kiểm toán 2.151 ảnh/mask Train Figshare: tất cả 512×512, không mask rỗng, ba mask có hai thành phần, tất cả thiếu nhãn mặt phẳng. Không có sai khác pixel giữa PNG và MAT sau phép xuất quy định. Kỳ vọng nDCG@10 ngẫu nhiên trong lớp có trung vị 0,525–0,598 trên Train với gain liên tục đề xuất. Đây là kiểm tra độ phân biệt của thước đo, chưa phải kết quả encoder.
 
 Sáu tài liệu tại `outputs/thesis_experiments/04_4_morphology/` xác định proxy hình học, endpoint chính nDCG@10 cùng lớp, baseline, kiểm soát ROI Oracle và chiến lược so đủ năm encoder. Sẵn sàng viết bộ chấm; chờ duyệt tiêu chí trước khi chạy Validation. Test đóng.
+
+## Giai đoạn 4.4.2.1 — Final integrity fix · PROTOCOL LOCKED
+
+Đã khóa `4.4.2.1-v1` và quy tắc Pareto hai trục. Checker NumPy đối chiếu kết quả với cache ở từng query và từng tổ hợp, kiểm cả baseline, summary, near-tie và NaN. Regression 8/8, smoke Train 52 gallery / 6 query / 5 encoder PASS. Đợt sửa này chưa chạy Full Validation và không mở Test. Bộ tài liệu bàn giao trong `docs/experiments/04_4_morphology/`. Kết quả tương lai ghi vào thư mục phiên bản riêng.

@@ -25,6 +25,7 @@ def metrics(prefix,distance,gain,ideal):
         ranks = prefix[:,:n]
         result[f"idcg{k}"] = idcg
         result[f"k{k}"] = n
-        result[f"ndcg{k}"] = (gain[ranks]*w).sum(axis=1)/idcg if idcg else np.full(len(prefix),np.nan)
+        result[f"dcg{k}"] = (gain[ranks]*w).sum(axis=1)
+        result[f"ndcg{k}"] = result[f"dcg{k}"]/idcg if idcg else np.full(len(prefix),np.nan)
         result[f"distance{k}"] = distance[ranks].mean(axis=1) if n else np.full(len(prefix),np.nan)
     return result

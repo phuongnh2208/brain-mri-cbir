@@ -15,6 +15,7 @@ from .faiss_index import build, search
 from .morphology_features import measure
 from .morphology_relevance import fit, gains, transform, VARIANTS
 from .morphology_metrics import first_per_pid, ideal_gains, metrics
+from .morphology_lock import verify_lock, result_dir
 
 CFG = Path("configs/morphology.yaml")
 
@@ -123,9 +124,11 @@ def random_prefixes(pids,repeats,seed):
 
 
 def evaluate(cfg,smoke,out):
+    lock=verify_lock(cfg)
     root=Path(cfg["cache_root"])
     names=yaml.safe_load(Path("configs/retrieval.yaml").read_text())["models"]
     g,q,orders,cosine,keys=rankings(root,names,smoke)
+    np.savez(out/"ranking_scores.npz",**cosine)
     tables=list(zip(features(g),features(q)))
     # Feature policy can change validity; share exactly the same eligible set across models.
     rows=[]; examples=[]; fits={}; repeats=20 if smoke else cfg["random_repeats"]
@@ -207,9 +210,11 @@ def evaluate(cfg,smoke,out):
             semantic[["mAP","total_median_ms","total_p95_ms","peak_vram_MiB"]])
         comparison["pareto"]=[not ((comparison.mAP>=r.mAP)&(comparison.ndcg10>=r.ndcg10)&
             ((comparison.mAP>r.mAP)|(comparison.ndcg10>r.ndcg10))).any() for r in comparison.itertuples()]
+        comparison["semantic_leader"]=comparison.mAP.eq(comparison.mAP.max())
+        comparison["morphology_leader"]=comparison.ndcg10.eq(comparison.ndcg10.max())
         comparison.to_csv(out/"encoder_comparison.csv")
     (out/"fit.json").write_text(json.dumps(fits,indent=2))
-    (out/"run.json").write_text(json.dumps(dict(version=cfg["version"],config=fingerprint(cfg),smoke=smoke,
+    (out/"run.json").write_text(json.dumps(dict(protocol_lock=lock,version=cfg["version"],config=fingerprint(cfg),smoke=smoke,
         cache=keys,train_ids=list(g.image_id),query_ids=list(q.image_id),random_repeats=repeats,
         train_log_area_quartiles=area_edges.tolist()),indent=2))
     uncertainty(df,cfg,out)
@@ -248,7 +253,8 @@ def main():
     if args.split=="val" and not args.protocol_locked:
         ap.error("Validation requires a documented protocol and encoder-selection lock")
     cfg=yaml.safe_load(CFG.read_text())
-    out=Path(cfg["output"])/("train_smoke" if args.split=="smoke" else "validation")
+    verify_lock(cfg)
+    out=result_dir(cfg,args.split=="smoke")
     out.mkdir(parents=True,exist_ok=True)
     evaluate(cfg,args.split=="smoke",out)
 
