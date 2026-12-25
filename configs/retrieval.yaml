@@ -1,3 +1,6 @@
 output: outputs/thesis_experiments/04_global_retrieval
 models: [resnet50, convnext_tiny, swin_tiny, dinov2_vits14, biomedclip_vitb16]
 batch_size: 8
+# Thực nghiệm mở rộng modern ConvNeXt (không sửa danh sách models đã khóa ở protocol 4.4.2.1):
+# Xem configs/retrieval_modern.yaml
+modern_config: configs/retrieval_modern.yaml

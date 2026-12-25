@@ -1,0 +1,16 @@
+output: outputs/thesis_experiments/modern_encoder_comparison/global_retrieval
+models:
+  - convnext_tiny_frozen
+  - convnextv2_tiny_frozen
+  - convnext_tiny_dinov3_frozen
+finetuned_models:
+  - convnextv2_tiny_ft
+  - convnext_tiny_dinov3_ft
+reference_models:
+  - convnext_tiny
+  - dinov2_vits14
+  - biomedclip_vitb16
+checkpoints:
+  convnextv2_tiny_ft: "outputs/cls/convnextv2_tiny_figshare_split_s42_modern_exp_20261225_170330/best_model.pt"
+  convnext_tiny_dinov3_ft: "outputs/cls/convnext_tiny_dinov3_figshare_split_s42_modern_exp_20261225_165241/best_model.pt"
+batch_size: 8

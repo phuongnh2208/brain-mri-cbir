@@ -28,7 +28,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from data.dataset import build_dataloaders  # noqa: E402
-from models.classifiers import build_classifier  # noqa: E402
+from models.classifiers import DINOV3_ABLATIONS, build_classifier  # noqa: E402
 from train.metrics_cls import evaluate_classification, plot_confusion_and_reliability  # noqa: E402
 from train.utils import compute_class_weights, create_run_dir, get_git_commit, seed_everything  # noqa: E402
 
@@ -68,6 +68,18 @@ def build_warmup_cosine_scheduler(optimizer: torch.optim.Optimizer, total_epochs
         return max(0.01, 0.5 * (1.0 + math.cos(math.pi * progress)))
 
     return torch.optim.lr_scheduler.LambdaLR(optimizer, lr_lambda)
+
+
+def dinov3_optimizer(model, head_lr, wd):
+    net = model.backbone
+    if model.model_name == "convnext_tiny_dinov3_d2":
+        net.stem.requires_grad_(False)
+        net.stages[:3].requires_grad_(False)
+    body = [p for name, p in net.named_parameters() if p.requires_grad and not name.startswith("head.")]
+    return torch.optim.AdamW([
+        dict(params=body, lr=DINOV3_ABLATIONS[model.model_name], name="backbone"),
+        dict(params=net.head.parameters(), lr=head_lr, name="head"),
+    ], weight_decay=wd)
 
 
 def train_single_run(
@@ -140,11 +152,14 @@ def train_single_run(
     criterion = nn.CrossEntropyLoss(weight=class_weights, label_smoothing=float(tcfg["label_smoothing"]))
     eval_criterion = nn.CrossEntropyLoss()
 
+    if model_name in DINOV3_ABLATIONS:
+        optimizer = dinov3_optimizer(model, lr, wd)
+    else:
+        optimizer = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=lr, weight_decay=wd)
     trainable_params = [p for p in model.parameters() if p.requires_grad]
     total_m = sum(p.numel() for p in model.parameters()) / 1e6
     trainable_m = sum(p.numel() for p in trainable_params) / 1e6
 
-    optimizer = torch.optim.AdamW(trainable_params, lr=lr, weight_decay=wd)
     scheduler = build_warmup_cosine_scheduler(optimizer, total_epochs=epochs, warmup_epochs=int(tcfg["scheduler"]["warmup_epochs"]))
     scaler = torch.amp.GradScaler("cuda", enabled=(device.type == "cuda"))
 
@@ -168,6 +183,7 @@ def train_single_run(
     for epoch in range(1, epochs + 1):
         ep_t0 = time.perf_counter()
         model.train()
+        epoch_lrs = [group["lr"] for group in optimizer.param_groups]
         optimizer.zero_grad(set_to_none=True)
         running_loss = 0.0
         n_seen = 0
@@ -209,6 +225,9 @@ def train_single_run(
             "val_ece": val_metrics["ece"],
             "epoch_sec": round(ep_sec, 2),
         }
+        if model_name in DINOV3_ABLATIONS:
+            row.update(lr=epoch_lrs[0], head_lr=epoch_lrs[1],
+                       optimizer_steps=int(optimizer.state[trainable_params[0]]["step"]))
         history_rows.append(row)
 
         improved = val_metrics["macro_f1"] > best_val_f1
@@ -386,6 +405,8 @@ def main() -> None:
     parser.add_argument("--mode", type=str, default="standard", choices=["standard", "leakage_control", "dev_control", "cv5", "week3_suite"])
     parser.add_argument("--epochs", type=int, default=None)
     parser.add_argument("--smoke", action="store_true", help="Chạy thử một epoch, chỉ đánh giá validation")
+    parser.add_argument("--val-only", action="store_true", help="Khóa tập Test (không đánh giá test cuối run)")
+    parser.add_argument("--run-tag", type=str, default="", help="Nhãn phụ gắn vào tên thư mục run")
     parser.add_argument("--seed", type=int, default=None)
     parser.add_argument("--workers", type=int, default=2)
     args = parser.parse_args()
@@ -394,10 +415,11 @@ def main() -> None:
     seed = int(args.seed if args.seed is not None else cfg["project"]["seeds"][0])
 
     if args.mode == "standard":
+        tag = "SMOKE1ep" if args.smoke else args.run_tag
         train_single_run(
             cfg, args.model, source=args.source, split_col=args.split_col, seed=seed,
             epochs_override=1 if args.smoke else args.epochs, num_workers=args.workers,
-            run_tag="SMOKE1ep" if args.smoke else "", evaluate_test=not args.smoke,
+            run_tag=tag, evaluate_test=not (args.smoke or args.val_only),
         )
         return
 

@@ -81,5 +81,7 @@ def figures(root):
 
 if __name__=="__main__":
     ap=argparse.ArgumentParser()
+    ap.add_argument("--retrieval-config",default="configs/retrieval.yaml")
     ap.add_argument("--split",choices=["smoke","val","test"],default="val")
-    figures(Path(read_config("configs/retrieval.yaml")["output"])/ap.parse_args().split)
+    args=ap.parse_args()
+    figures(Path(read_config(args.retrieval_config)["output"])/args.split)

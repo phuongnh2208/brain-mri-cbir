@@ -1,0 +1,15 @@
+version: "4.4.3-modern-v1"
+base_protocol: "4.4.2.1-v1 (locked, unmodified)"
+output: outputs/thesis_experiments/modern_encoder_comparison/morphology
+seed: 20261220
+random_repeats: 1000
+bootstrap_repeats: 10000
+# Mỗi encoder trỏ tới thư mục cache FP32 L2 tương ứng (không ghi đè cache Stage 4.2)
+encoders:
+  convnext_tiny: outputs/thesis_experiments/04_global_retrieval/val/convnext_tiny
+  dinov2_vits14: outputs/thesis_experiments/04_global_retrieval/val/dinov2_vits14
+  biomedclip_vitb16: outputs/thesis_experiments/04_global_retrieval/val/biomedclip_vitb16
+  convnextv2_tiny_frozen: outputs/thesis_experiments/modern_encoder_comparison/global_retrieval/val/convnextv2_tiny_frozen
+  convnext_tiny_dinov3_frozen: outputs/thesis_experiments/modern_encoder_comparison/global_retrieval/val/convnext_tiny_dinov3_frozen
+  convnextv2_tiny_ft: outputs/thesis_experiments/modern_encoder_comparison/global_retrieval/val/convnextv2_tiny_ft
+  convnext_tiny_dinov3_ft: outputs/thesis_experiments/modern_encoder_comparison/global_retrieval/val/convnext_tiny_dinov3_ft

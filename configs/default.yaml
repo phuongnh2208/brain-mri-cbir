@@ -64,6 +64,16 @@ models:
   # micro_batch x accum_steps = effective_batch_size (32)
   resnet50:      { cls: { micro_batch: 16, accum_steps: 2, lr: 1.0e-4 }, seg: { decoder: unet,    micro_batch: 16, accum_steps: 2 } }
   convnext_tiny: { cls: { micro_batch: 16, accum_steps: 2, lr: 1.0e-4 }, seg: { decoder: upernet, micro_batch: 8,  accum_steps: 4, grad_checkpointing: true } }
+  convnextv2_tiny:
+    timm_id: convnextv2_tiny.fcmae_ft_in1k
+    license: cc-by-nc-4.0
+    cls: { micro_batch: 16, accum_steps: 2, lr: 1.0e-4, grad_checkpointing: false }
+    seg: { decoder: upernet, micro_batch: 8, accum_steps: 4, grad_checkpointing: true }
+  convnext_tiny_dinov3:
+    timm_id: convnext_tiny.dinov3_lvd1689m
+    license: dinov3-license
+    cls: { micro_batch: 16, accum_steps: 2, lr: 1.0e-4, grad_checkpointing: false }
+    seg: { decoder: upernet, micro_batch: 8, accum_steps: 4, grad_checkpointing: true }
   swin_tiny:     { cls: { micro_batch: 16, accum_steps: 2, lr: 1.0e-4 }, seg: { decoder: upernet, micro_batch: 8,  accum_steps: 4, grad_checkpointing: true } }
   dinov2_vits14:
     cls: { micro_batch: 8, accum_steps: 4, lr: 3.0e-4, grad_checkpointing: true }

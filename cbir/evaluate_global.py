@@ -57,7 +57,8 @@ def run(name,out,g,q,cfg,rc,device):
     else:
         if device.type=="cuda":
             torch.cuda.reset_peak_memory_stats()
-        forward,tf,info=load(name,device,cfg)
+        ckpt_path=rc.get("checkpoints",{}).get(name) or None
+        forward,tf,info=load(name,device,cfg,checkpoint_path=ckpt_path)
         info.update(manifest_sha256=hashlib.sha256(Path(cfg["paths"]["manifest"]).read_bytes()).hexdigest(),
                     device=str(device), schema=1)
         arrays=[]
@@ -88,21 +89,31 @@ def run(name,out,g,q,cfg,rc,device):
 
 
 def main():
-    rc=read_config("configs/retrieval.yaml")
+    pre=argparse.ArgumentParser(add_help=False)
+    pre.add_argument("--retrieval-config",default="configs/retrieval.yaml")
+    pre_args,_=pre.parse_known_args()
+    rc=read_config(pre_args.retrieval_config)
     cfg=read_config("configs/default.yaml")
+    extra_models=list(rc.get("finetuned_models",[]))
+    all_choices=list(dict.fromkeys(["all","random",*rc["models"],*extra_models]))
     ap=argparse.ArgumentParser()
-    ap.add_argument("--model",choices=["all","random",*rc["models"]],default="all")
+    ap.add_argument("--retrieval-config",default="configs/retrieval.yaml")
+    ap.add_argument("--model",choices=all_choices,default="all")
     ap.add_argument("--split",choices=["val","test"],default="val")
     ap.add_argument("--smoke",action="store_true")
     ap.add_argument("--protocol-locked",action="store_true")
+    ap.add_argument("--checkpoint",default=None,help="Đường dẫn checkpoint fine-tune ghi đè cho --model")
     args=ap.parse_args()
+    if args.checkpoint and args.model not in ("all","random"):
+        rc.setdefault("checkpoints",{})[args.model]=args.checkpoint
     if args.split=="test" and (args.smoke or not args.protocol_locked):
         ap.error("Test requires --protocol-locked and excludes --smoke")
-    if args.split=="test" and args.model not in rc["models"]:
+    if args.split=="test" and args.model not in [*rc["models"],*extra_models]:
         ap.error("Specify the encoder selected on Validation with --model")
     if sys.platform=="win32" and args.model=="all":
         for name in [*rc["models"],"random"]:
-            cmd=[sys.executable,"-m","cbir.evaluate_global","--split",args.split,"--model",name]
+            cmd=[sys.executable,"-m","cbir.evaluate_global","--retrieval-config",args.retrieval_config,
+                 "--split",args.split,"--model",name]
             if args.smoke:
                 cmd.append("--smoke")
             subprocess.run(cmd,check=True)

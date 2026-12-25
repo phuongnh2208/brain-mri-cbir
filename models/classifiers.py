@@ -1,4 +1,4 @@
-"""Factory khởi tạo 5 họ mô hình Phân lớp (Tác vụ A) & trích xuất đặc trưng CBIR (Tác vụ C)."""
+"""Factory khởi tạo các họ mô hình Phân lớp (Tác vụ A) & trích xuất đặc trưng CBIR (Tác vụ C)."""
 from __future__ import annotations
 
 import open_clip
@@ -7,6 +7,38 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from peft import LoraConfig, get_peft_model
+
+MODERN_CONVNEXT_REGISTRY: dict[str, dict[str, object]] = {
+    "convnextv2_tiny": {
+        "timm_id": "convnextv2_tiny.fcmae_ft_in1k",
+        "embed_dim": 768,
+        "norm_mode": "imagenet",
+        "license": "cc-by-nc-4.0",
+    },
+    "convnext_tiny_dinov3": {
+        "timm_id": "convnext_tiny.dinov3_lvd1689m",
+        "embed_dim": 768,
+        "norm_mode": "imagenet",
+        "license": "dinov3-license",
+    },
+}
+
+
+DINOV3_ABLATIONS = {"convnext_tiny_dinov3_d1": 1e-5, "convnext_tiny_dinov3_d2": 3e-5}
+
+
+def _create_timm_model(timm_id: str, pretrained: bool, **kwargs) -> nn.Module:
+    """Khởi tạo mô hình timm; nếu pretrained=True mà tải thất bại phải báo lỗi rõ ràng, cấm fallback random."""
+    try:
+        return timm.create_model(timm_id, pretrained=pretrained, **kwargs)
+    except Exception as exc:
+        if pretrained:
+            raise RuntimeError(
+                f"Không thể tải trọng số pretrained cho '{timm_id}'. "
+                "Tuyệt đối không âm thầm fallback sang random weights. "
+                f"Lỗi gốc: {exc}"
+            ) from exc
+        raise
 
 
 class BrainMRIClassifier(nn.Module):
@@ -49,8 +81,28 @@ def build_classifier(model_name: str, num_classes: int, cfg: dict, pretrained: b
         return BrainMRIClassifier(model_name, m, None, embed_dim=2048, norm_mode="imagenet")
 
     if model_name == "convnext_tiny":
-        m = timm.create_model("convnext_tiny", pretrained=pretrained, num_classes=num_classes, drop_rate=0.2)
+        m = _create_timm_model("convnext_tiny", pretrained=pretrained, num_classes=num_classes, drop_rate=0.2)
         return BrainMRIClassifier(model_name, m, None, embed_dim=768, norm_mode="imagenet")
+
+    architecture = "convnext_tiny_dinov3" if model_name in DINOV3_ABLATIONS else model_name
+    if architecture in MODERN_CONVNEXT_REGISTRY:
+        spec = MODERN_CONVNEXT_REGISTRY[architecture]
+        drop_rate = float(mcfg.get("cls", {}).get("drop_rate", 0.2)) if num_classes > 0 else 0.0
+        m = _create_timm_model(
+            str(spec["timm_id"]),
+            pretrained=pretrained,
+            num_classes=num_classes,
+            drop_rate=drop_rate,
+        )
+        if mcfg.get("cls", {}).get("grad_checkpointing", False):
+            m.set_grad_checkpointing(True)
+        embed_dim = int(spec["embed_dim"])
+        if int(m.num_features) != embed_dim:
+            raise ValueError(
+                f"Kích thước embedding thực tế của '{model_name}' ({m.num_features}) "
+                f"khác giá trị kỳ vọng ({embed_dim})."
+            )
+        return BrainMRIClassifier(model_name, m, None, embed_dim=embed_dim, norm_mode=str(spec["norm_mode"]))
 
     if model_name == "swin_tiny":
         m = timm.create_model(

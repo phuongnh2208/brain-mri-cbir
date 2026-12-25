@@ -44,9 +44,15 @@ def check(root,models):
 
 
 if __name__=="__main__":
-    rc=read_config("configs/retrieval.yaml")
+    pre=argparse.ArgumentParser(add_help=False)
+    pre.add_argument("--retrieval-config",default="configs/retrieval.yaml")
+    pre_args,_=pre.parse_known_args()
+    rc=read_config(pre_args.retrieval_config)
+    extra_models=list(rc.get("finetuned_models",[]))
+    all_choices=list(dict.fromkeys(["all","random",*rc["models"],*extra_models]))
     ap=argparse.ArgumentParser()
+    ap.add_argument("--retrieval-config",default="configs/retrieval.yaml")
     ap.add_argument("--split",choices=["val","test","smoke"],default="val")
-    ap.add_argument("--model",default="all",choices=["all","random",*rc["models"]])
+    ap.add_argument("--model",default="all",choices=all_choices)
     args=ap.parse_args()
     check(Path(rc["output"])/args.split,[*rc["models"],"random"] if args.model=="all" else [args.model])
