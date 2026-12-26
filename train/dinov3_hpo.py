@@ -45,7 +45,26 @@ from models.classifiers import build_classifier  # noqa: E402
 from train.train_cls import build_warmup_cosine_scheduler, run_evaluation  # noqa: E402
 from train.utils import accum_window_len, compute_class_weights, get_git_commit, seed_everything  # noqa: E402
 
-DEFAULT_HPO_CFG = Path("configs/dinov3_hpo.yaml")
+DEFAULT_HPO_CFG = Path("configs/dinov3_hpo_v2.yaml")
+# v1.1 da dong bang (pruner loi: report sau dieu kien startup). Khong duoc chay lai/ghi de.
+LEGACY_STUDY_NAMES = {"dinov3_convnext_tiny_tpe_v1"}
+LEGACY_OUTPUT_DIRS = {"outputs/thesis_experiments/dinov3_hpo"}
+
+
+def report_and_maybe_prune(trial, best_f1: float, epoch: int, pcfg: dict) -> None:
+    """Luon trial.report() o MOI epoch cua MOI trial (ke ca trial startup).
+
+    Chi viec QUYET DINH prune moi bi chan cho trial startup / epoch warmup, de MedianPruner
+    co lich su so sanh tu trial 0. Raise optuna.TrialPruned neu can dung.
+    """
+    if trial is None:
+        return
+    trial.report(best_f1, step=epoch)
+    if trial.number < int(pcfg["n_startup_trials"]) or epoch < int(pcfg["n_warmup_steps"]):
+        return
+    collapsed = epoch >= int(pcfg["collapse_epoch"]) and best_f1 < float(pcfg["collapse_min_f1"])
+    if collapsed or trial.should_prune():
+        raise optuna.TrialPruned(f"Pruned at epoch {epoch} (best_inner_f1={best_f1:.4f})")
 
 
 def build_dinov3_llrd_optimizer(
@@ -363,14 +382,14 @@ def train_and_score_inner(
             no_improve += 1
 
         # Báo cáo & xét prune sau warmup (KHÔNG prune 3 trial đầu: Trial 0, 1, 2 — kể cả collapse)
-        if trial is not None and trial.number >= int(pcfg["n_startup_trials"]) and epoch >= int(pcfg["n_warmup_steps"]):
-            trial.report(best_f1, step=epoch)
-            if (epoch >= int(pcfg["collapse_epoch"]) and best_f1 < float(pcfg["collapse_min_f1"])) or trial.should_prune():
-                del model, optimizer, scaler, tr_loader, va_loader
-                gc.collect()
-                if device.type == "cuda":
-                    torch.cuda.empty_cache()
-                raise optuna.TrialPruned(f"Pruned at epoch {epoch} (best_inner_f1={best_f1:.4f})")
+        try:
+            report_and_maybe_prune(trial, best_f1, epoch, pcfg)
+        except optuna.TrialPruned:
+            del model, optimizer, scaler, tr_loader, va_loader
+            gc.collect()
+            if device.type == "cuda":
+                torch.cuda.empty_cache()
+            raise
 
         if no_improve >= patience:
             break
@@ -527,6 +546,9 @@ def select_best_candidate(study: optuna.Study, hpo_cfg: dict, smoke: bool = Fals
 def run_study(cfg: dict, hpo_cfg: dict, smoke: bool = False) -> dict:
     """Chạy Optuna TPE study (tối đa 10 trials; hoặc 2 trials x 2 epochs khi smoke)."""
     out_root = Path(hpo_cfg["experiment"]["output_dir"])
+    if (hpo_cfg["experiment"]["study_name"] in LEGACY_STUDY_NAMES
+            or out_root.as_posix().rstrip("/") in LEGACY_OUTPUT_DIRS):
+        raise ValueError("Study/output v1.1 da dong bang; dung configs/dinov3_hpo_v2.yaml (study_name va output_dir moi)")
     run_root = out_root / ("smoke" if smoke else "study")
     run_root.mkdir(parents=True, exist_ok=True)
 

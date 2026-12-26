@@ -1,0 +1,62 @@
+# HPO v2 (sau khi sua pruner: trial.report() duoc goi o MOI epoch cua MOI trial).
+# Study/output MOI, tach biet hoan toan voi v1.1 (dinov3_hpo, tpe_v1) - khong ghi de v1.1.
+# Cấu hình Hyperparameter Optimization (Optuna TPE) cho DINOv3 ConvNeXt-Tiny
+# Không sửa master_manifest.csv, không mở Test, không sửa protocol 4.4.2.1 đã khóa.
+
+experiment:
+  name: dinov3_convnext_tiny_hpo
+  model_name: convnext_tiny_dinov3
+  hpo_model_id: convnext_tiny_dinov3_hpo
+  output_dir: outputs/thesis_experiments/dinov3_hpo_v2
+  study_name: dinov3_convnext_tiny_tpe_v2
+  seed: 42
+
+inner_split:
+  source: figshare
+  train_pool_split: train       # CHỈ lấy từ split == 'train' (2.151 ảnh / 162 PID)
+  n_splits: 5                   # Fold 0 của StratifiedGroupKFold (~80% inner_train / ~20% inner_val theo PID)
+  val_fold: 0
+  seed: 42
+
+optuna:
+  sampler: tpe
+  sampler_startup_trials: 3     # TPESampler(seed=42, n_startup_trials=3) để TPE hoạt động từ Trial 3..9
+  n_trials: 10                  # Tối đa 10 trials tổng cộng (bao gồm Trial 0 = D1 và cả trial bị gián đoạn)
+  direction: maximize
+  pruner:
+    type: median
+    n_startup_trials: 3         # KHÔNG prune 3 trial đầu (Trial 0, 1, 2), kể cả điều kiện collapse
+    n_warmup_steps: 6           # Chỉ xét prune sau warmup (5 epoch)
+    interval_steps: 1
+    collapse_epoch: 8           # Dừng sớm (từ Trial >= 3) nếu sau epoch 8 mà best inner_val Macro-F1 < 0.85
+    collapse_min_f1: 0.85
+
+search_space:
+  backbone_lr: { low: 1.0e-6, high: 3.0e-5, log: true }
+  head_lr:     { low: 5.0e-5, high: 5.0e-4, log: true }
+  weight_decay: { low: 1.0e-3, high: 5.0e-2, log: true }
+  layer_decay: { low: 0.5,    high: 1.0,    log: false }
+
+baseline_d1:
+  backbone_lr: 1.0e-5
+  head_lr: 1.0e-4
+  weight_decay: 0.01
+  layer_decay: 1.0
+
+objective:
+  primary_metric: inner_morph_ndcg10       # main / continuous / image / within-class nDCG@10
+  semantic_constraint_metric: inner_sem_mAP
+  semantic_min_map: 0.980                  # Ràng buộc semantic retrieval tối thiểu trên inner_val
+  penalty_weight: 2.0                      # objective = morph_ndcg10 - 2.0 * max(0, 0.980 - sem_mAP)
+
+training:
+  effective_batch_size: 32
+  micro_batch: 16
+  accum_steps: 2
+  epochs: 50
+  warmup_epochs: 5
+  early_stopping_patience: 10
+  label_smoothing: 0.1
+  grad_clip_norm: 1.0
+  amp: true
+  num_workers: 2
