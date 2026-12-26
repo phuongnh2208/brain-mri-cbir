@@ -101,6 +101,11 @@ def _seed_worker(worker_id: int) -> None:
     worker_seed = torch.initial_seed() % 2**32
     np.random.seed(worker_seed)
     random.seed(worker_seed)
+    # Albumentations 2.x dùng RNG riêng: phải seed tường minh trong từng worker.
+    info = torch.utils.data.get_worker_info()
+    tf = getattr(getattr(info, "dataset", None), "transform", None)
+    if tf is not None and hasattr(tf, "set_random_seed"):
+        tf.set_random_seed(worker_seed)
 
 
 def prepare_splits_df(
@@ -263,6 +268,7 @@ def build_dataloaders(
     )
     tf_train = get_transforms(cfg, is_train=True, norm_mode=norm_mode)
     tf_eval = get_transforms(cfg, is_train=False, norm_mode=norm_mode)
+    tf_train.set_random_seed(seed)  # num_workers=0: RNG augmentation tất định theo seed
 
     ds_train = BrainMRIDataset(train_df, tf_train, task=task)
     ds_val = BrainMRIDataset(val_df, tf_eval, task=task)

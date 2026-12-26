@@ -12,6 +12,32 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from data.dataset import build_dataloaders, get_transforms, prepare_splits_df  # noqa: E402
 
 
+def _dump_batch_hash(num_workers: int) -> None:
+    """Chạy trong tiến trình con: in SHA-256 pixel của 3 batch train đầu tiên (có augmentation)."""
+    import hashlib
+
+    cfg = yaml.safe_load(open("configs/default.yaml", encoding="utf-8"))
+    loader, _, _, _ = build_dataloaders(cfg, source="figshare", batch_size=8, task="cls", seed=42, num_workers=num_workers)
+    h = hashlib.sha256()
+    for i, b in enumerate(loader):
+        h.update(b["image"].numpy().tobytes())
+        h.update(",".join(b["image_id"]).encode())
+        if i == 2:
+            break
+    print("BATCH_SHA256=" + h.hexdigest())
+
+
+def _subprocess_hash(num_workers: int) -> str:
+    import subprocess
+
+    root = Path(__file__).resolve().parents[1]
+    out = subprocess.run(
+        [sys.executable, "-m", "data.test_dataset", "--dump", str(num_workers)],
+        cwd=root, capture_output=True, text=True, check=True,
+    ).stdout
+    return next(l for l in out.splitlines() if l.startswith("BATCH_SHA256="))
+
+
 def main() -> None:
     cfg = yaml.safe_load(open("configs/default.yaml", encoding="utf-8"))
 
@@ -47,6 +73,15 @@ def main() -> None:
     assert bs["image"].shape == (4, 3, 224, 224) and bs["mask"].shape == (4, 1, 224, 224)
     print("[4/4] Kiểm tra tensor shape (cls & seg) và tính tất định theo seed: OK")
 
+    # 5. Augmentation so sánh PIXEL giữa hai tiến trình riêng, num_workers = 0 và > 0
+    for nw in (0, 2):
+        h1, h2 = _subprocess_hash(nw), _subprocess_hash(nw)
+        assert h1 == h2, f"Augmentation không tái lập pixel giữa 2 tiến trình (num_workers={nw})"
+    print("[5/5] Pixel augmentation giống hệt giữa 2 tiến trình (num_workers=0 và 2): OK")
+
 
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) == 3 and sys.argv[1] == "--dump":
+        _dump_batch_hash(int(sys.argv[2]))
+    else:
+        main()
