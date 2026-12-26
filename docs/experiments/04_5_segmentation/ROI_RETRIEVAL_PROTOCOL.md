@@ -1,7 +1,7 @@
 # Thiết kế Giao thức Thực nghiệm ROI Retrieval (Nhiệm vụ 4.2)
 
 > **Trạng thái:** TÀI LIỆU THIẾT KẾ (CHƯA CHẠY HÀNG LOẠT ROI RETRIEVAL KHI CHƯA DUYỆT ENCODER CUỐI CÙNG).
-> **Nguyên tắc chống rò rỉ:** Predicted mask chỉ dùng cho truy xuất (retrieval); Ground-truth (GT) mask chỉ dùng làm bộ chấm hình thái (`4.4.2.1-v1`) hoặc tín hiệu giám sát huấn luyện. Tập **Test hoàn toàn đóng**.
+> **Nguyên tắc chống rò rỉ:** Predicted mask chỉ dùng cho truy xuất (retrieval); Ground-truth (GT) mask chỉ dùng làm bộ chấm hình thái (`4.4.2.1-v1`) hoặc tín hiệu giám sát huấn luyện. Tập **Test đóng đối với Retrieval và Segmentation** (đã mở cho Classification và Grad-CAM++).
 
 ---
 
@@ -25,7 +25,7 @@ Mọi nhánh dùng chung một encoder đã chốt (khi được duyệt), chung
 | **R0** | **Global-only** | Ảnh MRI toàn khung gốc `512×512` → resize `224×224` (Phương án A chuẩn). | Không áp dụng. |
 | **R1** | **Masked ROI** | Ảnh MRI `512×512` nhân theo pixel với **predicted binary mask** (nền ngoài vùng u đặt về `0`) → resize `224×224`. | Fallback về vector **Global-only (R0)** và ghi log `fallback_flag = True`. |
 | **R2** | **Cropped ROI (+20% margin)** | Khung bao vuông quanh **predicted binary mask** trên ảnh gốc `512×512`, nới rộng biên **`+20%`** (khảo sát thêm `0% / 15% / 25%` trên Validation), cắt và resize một lần duy nhất về `224×224`. | Fallback về vector **Global-only (R0)** và ghi log `fallback_flag = True`. |
-| **R3** | **Mask Descriptor-only** | Vector đặc trưng hình học 2D trích xuất trực tiếp từ **predicted binary mask** bằng `cbir/morphology_features.py` (chuẩn hóa robust median/MAD khớp riêng trên tập Train, khoảng cách $L_1$ âm hoặc cosine chuẩn hóa). | Fallback về khoảng cách cực đại / thứ hạng Global-only và ghi nhận tỷ lệ fallback. |
+| **R3** | **Mask Descriptor-only** | Vector đặc trưng hình học 2D trích xuất trực tiếp từ **predicted binary mask** bằng `cbir/morphology_features.py` (chuẩn hóa robust **median/IQR** (IQR = Q75 − Q25, đúng như `cbir/morphology_relevance.py`) khớp riêng trên tập Train, khoảng cách $L_1$ âm hoặc cosine chuẩn hóa; **không** có đặc trưng vị trí/centroid vì protocol `4.4.2.1-v1` đã loại). **Lưu ý cấu trúc:** R3 dùng cùng họ đặc trưng hình học với bộ chấm hình thái nên có lợi thế cấu trúc; kết quả R3 là *tham chiếu căn chỉnh đặc trưng*, trình bày ở hàng riêng và **không** dùng để tuyên bố R3 "tốt hơn" các nhánh embedding hay để chọn nhánh ROI cho Oracle Study. | Fallback về khoảng cách cực đại / thứ hạng Global-only và ghi nhận tỷ lệ fallback. |
 
 ---
 
@@ -39,6 +39,12 @@ Mọi nhánh dùng chung một encoder đã chốt (khi được duyệt), chung
 ## Điều kiện bàn giao 4.5.1
 
 Giữ đủ 2.151 gallery Train và 458 query Validation, kể cả mask rỗng hoặc diện tích dưới `cbir.roi.min_area_ratio`. Lưu cờ và lý do theo ID cho cả hai phía. Với query không hợp lệ, dùng thứ hạng Global cho toàn query. Với gallery không hợp lệ, giữ ảnh trong gallery và dùng vector Global đã chuẩn hóa cho ảnh đó ở nhánh embedding. Với nhánh descriptor, dùng thứ hạng Global của các gallery này làm vị trí dự phòng, điền các vị trí còn lại theo thứ hạng descriptor trên gallery hợp lệ. Chốt quy tắc trước khi chạy và báo số fallback theo split.
+
+## Điều kiện bổ sung (rà soát 2026-12-26)
+
+- **Kết luận so sánh:** mọi so sánh nhánh dùng paired cluster bootstrap theo PID; chỉ gọi là vượt trội khi CI 95% loại trừ 0, và báo cáo `morph_delta_random` (nDCG@10 trừ baseline ngẫu nhiên cùng tập) cạnh `nDCG@10` trong bảng chính.
+- **Ký hiệu fusion:** dùng $w$ (trọng số ROI), $\alpha=1-w$; lưới $\{0,0.1,\dots,1\}$ như `ORACLE_FUSION_STUDY_DESIGN.md`; không dùng các khoảng cũ `[0.3,0.7]`/`[0.1,0.9]`.
+- **Trạng thái Test:** chưa mở cho Retrieval/Segmentation; đã mở cho Classification và Grad-CAM++. Validation (34 PID) đã dùng nhiều lần nên mọi kết quả ở đây là bằng chứng phát triển.
 
 Đối chiếu SHA checkpoint segmentation, threshold, fingerprint preprocessing, checksum mask/probability, checkpoint encoder và danh sách ID theo đúng thứ tự của từng cache Global/ROI. Đối chiếu R0 với baseline Global cũ. Dùng nhãn query và GT mask cho scorer hoặc giám sát được phép. Truy xuất thực tế dùng toàn bộ gallery; within-class chỉ tồn tại ở scorer Morphology khóa 4.4.2.1-v1. Chỉ huấn luyện Gating sau Oracle Go/No-Go và sau khi có Train OOF hợp lệ.
 
