@@ -25,6 +25,7 @@ MODERN_FINETUNED_MAP: dict[str, str] = {
     "convnextv2_tiny_ft": "convnextv2_tiny",
     "convnext_tiny_dinov3_ft": "convnext_tiny_dinov3",
     "convnext_tiny_dinov3_hpo": "convnext_tiny_dinov3",
+    "convnext_tiny_dinov3_trial3": "convnext_tiny_dinov3",
 }
 
 

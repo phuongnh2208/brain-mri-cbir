@@ -166,3 +166,21 @@ Sáu tài liệu tại `outputs/thesis_experiments/04_4_morphology/` xác địn
 ## Giai đoạn 4.4.2.1 — Final integrity fix · PROTOCOL LOCKED
 
 Đã khóa `4.4.2.1-v1` và quy tắc Pareto hai trục. Checker NumPy đối chiếu kết quả với cache ở từng query và từng tổ hợp, kiểm cả baseline, summary, near-tie và NaN. Regression 8/8, smoke Train 52 gallery / 6 query / 5 encoder PASS. Đợt sửa này chưa chạy Full Validation và không mở Test. Bộ tài liệu bàn giao trong `docs/experiments/04_4_morphology/`. Kết quả tương lai ghi vào thư mục phiên bản riêng.
+
+
+---
+
+## Thực nghiệm Qua đêm (2026-12-26) — Retrain DINOv3 Trial 3, Kiểm toán HPO & Segmentation Baseline (`COMPLETED`)
+
+- **Toàn vẹn dữ liệu & giao thức:** `master_manifest.csv` SHA-256 (`202ce646...`) giữ nguyên 100%; protocol lock `4.4.2.1-v1` PASS; `outputs/thesis_experiments/dinov3_hpo/study/best_config.json` (Trial 0 = D1 thắng chính thức v1.1) không thay đổi; tập **Test hoàn toàn đóng**.
+- **Nhiệm vụ 1 — Retrain đối chứng DINOv3 Trial 3 (`outputs/thesis_experiments/dinov3_hpo/trial3_confirmatory/`):**
+  - Huấn luyện độc lập với siêu tham số chính xác chưa làm tròn của Trial 3 (`backbone_lr=2.6733e-5`, `head_lr=5.5281e-5`, `wd=5.7317e-3`, `ld=0.6960`), Best Epoch `16/26`, Peak VRAM `1.435 GB`, thời gian `647.45 s`.
+  - Official Validation (`458` ảnh / `34` PID): **Val Acc `99.78%`**, **Val Macro-F1 `99.72%`**, **Sem mAP `0.9986`** (Macro-mAP `0.9985`, P@1 `0.9956`), **Morph nDCG@10 `0.5842`** (PD nDCG@10 `0.5832`, Dist@10 `0.7838`). Global & Morphology Checker (`4.4.3-modern-v1`) đều **PASS**.
+  - **Paired Cluster Bootstrap (34 PID, B=10.000):** `Trial 3 − D1` có Semantic mAP **`+0.001946`** (`95% CI [+0.000973, +0.003276]`, loại trừ 0) và Morph nDCG@10 `-0.004096` (`95% CI [-0.019810, +0.008613]`, chứa 0). Cả **DINOv3 D1** và **DINOv3 Trial 3** đều nằm trên biên Pareto và vượt trội **ConvNeXt V1**.
+  - **Kiểm toán Optuna HPO:** Xác nhận Trial 0–2 có `0` intermediate values do `trial.report(...)` nằm sau điều kiện `trial.number >= 3`; Trial 3 (`step 6 = 0.9632`) trở thành ngưỡng median duy nhất khiến Trial 4–9 bị prune tại epoch 6.
+- **Nhiệm vụ 2 & 3 — Segmentation Baseline `ResNet-50 + U-Net` (`outputs/thesis_experiments/04_5_segmentation/resnet50_unet/`):**
+  - Module mới: `configs/segmentation.yaml`, `models/segmenters.py`, `train/losses_seg.py`, `train/metrics_seg.py`, `train/train_seg.py`, `train/predict_seg.py`, `tests/test_segmentation.py` (**7/7 PASS**). GPU Smoke Test **PASS** (`peak_vram=1.0024 GB`, `reload_diff=0.0`).
+  - Huấn luyện đầy đủ (`tu-resnet50` + U-Net, `32.52M` params, `2.609` mask kiểm tra hợp lệ, Best Epoch `24/34`, Peak VRAM `1.6804 GB`, `1.198,51 s`, Latency BS=1 `26.36 ms`):
+    - Tại ngưỡng mặc định `τ = 0.50`: Val Tumor-Only Dice = **`0.7576`**, Mean IoU = **`0.6625`**, HD95 = **`24.80 px`** (median `11.41 px`, `14` empty pred).
+    - Tại ngưỡng chọn trên Validation `τ = 0.35` (`[0.35, 0.65]`): Val Tumor-Only Dice = **`0.7615`** (`Meningioma 0.8574`, `Pituitary 0.8251`, `Glioma 0.6721`), Mean IoU = **`0.6665`**, HD95 = **`25.51 px`** (median `11.18 px`, `13` empty pred), Patient Macro Dice = **`0.7586`**.
+- **Nhiệm vụ 4 — Xuất dự đoán & Thiết kế ROI/Oracle:** Đã xuất mask nhị phân + probability map 16-bit (`512×512`) và metadata cho `2.151` Train (gắn nhãn tường minh `in_sample=True`, `28` empty) & `458` Val (`in_sample=False`, `13` empty), cùng `ROI_RETRIEVAL_PROTOCOL.md` và `ORACLE_FUSION_STUDY_DESIGN.md`. Báo cáo đầy đủ tại `OVERNIGHT_EXPERIMENT_REPORT.md`.
