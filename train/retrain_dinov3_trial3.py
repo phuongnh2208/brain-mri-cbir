@@ -39,7 +39,7 @@ from cbir.morphology_lock import CFG as LOCKED_MORPH_CFG, verify_lock  # noqa: E
 from models.classifiers import build_classifier  # noqa: E402
 from train.dinov3_hpo import _build_loaders_from_dfs, build_dinov3_llrd_optimizer  # noqa: E402
 from train.train_cls import build_warmup_cosine_scheduler, run_evaluation  # noqa: E402
-from train.utils import compute_class_weights, get_git_commit, seed_everything  # noqa: E402
+from train.utils import accum_window_len, compute_class_weights, get_git_commit, seed_everything  # noqa: E402
 
 MANIFEST_SHA_FILE = Path("data/processed/master_manifest.csv.sha256")
 STUDY_DIR = Path("outputs/thesis_experiments/dinov3_hpo/study")
@@ -549,7 +549,7 @@ def main() -> None:
                 y = batch["label"].to(device, non_blocking=True)
                 with torch.amp.autocast("cuda", dtype=torch.float16, enabled=(device.type == "cuda")):
                     raw_loss = criterion(model(x), y)
-                    loss = raw_loss / accum_steps
+                    loss = raw_loss / accum_window_len(step_idx, len(tr_loader), accum_steps)
                 scaler.scale(loss).backward()
                 run_loss += float(raw_loss.item()) * y.size(0)
                 n_seen += y.size(0)

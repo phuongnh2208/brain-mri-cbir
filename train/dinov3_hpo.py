@@ -43,7 +43,7 @@ from cbir.morphology_relevance import fit as fit_morph, gains as morph_gains, tr
 from data.dataset import BrainMRIDataset, _seed_worker, get_transforms  # noqa: E402
 from models.classifiers import build_classifier  # noqa: E402
 from train.train_cls import build_warmup_cosine_scheduler, run_evaluation  # noqa: E402
-from train.utils import compute_class_weights, get_git_commit, seed_everything  # noqa: E402
+from train.utils import accum_window_len, compute_class_weights, get_git_commit, seed_everything  # noqa: E402
 
 DEFAULT_HPO_CFG = Path("configs/dinov3_hpo.yaml")
 
@@ -341,7 +341,7 @@ def train_and_score_inner(
             x = batch["image"].to(device, non_blocking=True)
             y = batch["label"].to(device, non_blocking=True)
             with torch.amp.autocast("cuda", dtype=torch.float16, enabled=(device.type == "cuda" and bool(tcfg["amp"]))):
-                loss = criterion(model(x), y) / accum_steps
+                loss = criterion(model(x), y) / accum_window_len(step_idx, len(tr_loader), accum_steps)
             scaler.scale(loss).backward()
             if step_idx % accum_steps == 0 or step_idx == len(tr_loader):
                 scaler.unscale_(optimizer)
@@ -725,7 +725,7 @@ def retrain_and_evaluate(cfg: dict, hpo_cfg: dict) -> None:
             y = batch["label"].to(device, non_blocking=True)
             with torch.amp.autocast("cuda", dtype=torch.float16, enabled=(device.type == "cuda")):
                 raw_loss = criterion(model(x), y)
-                loss = raw_loss / accum_steps
+                loss = raw_loss / accum_window_len(step_idx, len(tr_loader), accum_steps)
             scaler.scale(loss).backward()
             run_loss += float(raw_loss.item()) * y.size(0)
             n_seen += y.size(0)

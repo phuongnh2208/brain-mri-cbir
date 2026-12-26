@@ -30,7 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from data.dataset import build_dataloaders  # noqa: E402
 from models.classifiers import DINOV3_ABLATIONS, build_classifier  # noqa: E402
 from train.metrics_cls import evaluate_classification, plot_confusion_and_reliability  # noqa: E402
-from train.utils import compute_class_weights, create_run_dir, get_git_commit, seed_everything  # noqa: E402
+from train.utils import accum_window_len, compute_class_weights, create_run_dir, get_git_commit, seed_everything  # noqa: E402
 
 
 @torch.inference_mode()
@@ -195,7 +195,7 @@ def train_single_run(
             with torch.amp.autocast("cuda", dtype=torch.float16, enabled=(device.type == "cuda")):
                 logits = model(x)
                 raw_loss = criterion(logits, y)
-                loss = raw_loss / accum_steps
+                loss = raw_loss / accum_window_len(step_idx, len(train_loader), accum_steps)
 
             scaler.scale(loss).backward()
             bs = y.size(0)
@@ -396,6 +396,25 @@ def plot_leakage_comparison(pat_sum: dict, rnd_sum: dict, cv_agg: dict, out_path
     plt.close(fig)
 
 
+def resolve_test_policy(mode: str, smoke: bool, eval_test: bool, val_only: bool) -> bool:
+    """Quyet dinh co cham Test hay khong; raise ValueError TRUOC khi train neu cau hinh khong hop le.
+
+    Bat buoc chon tuong minh --eval-test hoac --val-only (smoke ngam hieu val-only).
+    cv5/week3_suite tong hop test_metrics cua tung fold nen khong dung duoc voi --val-only.
+    """
+    if eval_test and (val_only or smoke):
+        raise ValueError("--eval-test mau thuan voi --val-only/--smoke")
+    if smoke:
+        return False
+    if val_only:
+        if mode in ("cv5", "week3_suite"):
+            raise ValueError(f"mode={mode} can test_metrics: dung --eval-test, khong dung --val-only")
+        return False
+    if not eval_test:
+        raise ValueError("Thieu co: phai truyen --eval-test (cham Test) hoac --val-only (khoa Test)")
+    return True
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", type=str, default="configs/default.yaml")
@@ -406,11 +425,16 @@ def main() -> None:
     parser.add_argument("--epochs", type=int, default=None)
     parser.add_argument("--smoke", action="store_true", help="Chạy thử một epoch, chỉ đánh giá validation")
     parser.add_argument("--val-only", action="store_true", help="Khóa tập Test (không đánh giá test cuối run)")
+    parser.add_argument("--eval-test", action="store_true", help="Cho phép đánh giá Test cuối run (bắt buộc chọn --eval-test hoặc --val-only)")
     parser.add_argument("--run-tag", type=str, default="", help="Nhãn phụ gắn vào tên thư mục run")
     parser.add_argument("--seed", type=int, default=None)
     parser.add_argument("--workers", type=int, default=2)
     args = parser.parse_args()
 
+    try:
+        eval_test = resolve_test_policy(args.mode, args.smoke, args.eval_test, args.val_only)
+    except ValueError as exc:
+        parser.error(str(exc))  # thoat truoc khi nap model/du lieu
     cfg = yaml.safe_load(open(args.config, encoding="utf-8"))
     seed = int(args.seed if args.seed is not None else cfg["project"]["seeds"][0])
 
@@ -419,7 +443,7 @@ def main() -> None:
         train_single_run(
             cfg, args.model, source=args.source, split_col=args.split_col, seed=seed,
             epochs_override=1 if args.smoke else args.epochs, num_workers=args.workers,
-            run_tag=tag, evaluate_test=not (args.smoke or args.val_only),
+            run_tag=tag, evaluate_test=eval_test,
         )
         return
 
@@ -427,26 +451,26 @@ def main() -> None:
         # Đối chứng rò rỉ trên pool phát triển (train+val M1, 196 PID); KHÔNG nạp test chính.
         out = {}
         for arm in ("patient", "random"):
-            out[arm] = train_single_run(cfg, args.model, source="figshare", seed=seed, epochs_override=args.epochs, num_workers=args.workers, dev_control=arm)
+            out[arm] = train_single_run(cfg, args.model, source="figshare", seed=seed, epochs_override=args.epochs, num_workers=args.workers, dev_control=arm, evaluate_test=eval_test)
         p = Path(cfg["paths"]["outputs_dir"]) / "cls" / f"devctrl_{args.model}_s{seed}_summary.json"
         p.write_text(json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
         print(f"Đã lưu {p}", flush=True)
         return
 
     if args.mode == "leakage_control":
-        train_single_run(cfg, args.model, source="figshare", random_split_leakage_control=True, seed=seed, epochs_override=args.epochs, num_workers=args.workers)
+        train_single_run(cfg, args.model, source="figshare", random_split_leakage_control=True, seed=seed, epochs_override=args.epochs, num_workers=args.workers, evaluate_test=eval_test)
         return
 
     if args.mode in ("cv5", "week3_suite"):
         pat_sum = None
         rnd_sum = None
         if args.mode == "week3_suite":
-            pat_sum = train_single_run(cfg, args.model, source="figshare", split_col="split", seed=seed, epochs_override=args.epochs, num_workers=args.workers, run_tag="main")
-            rnd_sum = train_single_run(cfg, args.model, source="figshare", random_split_leakage_control=True, seed=seed, epochs_override=args.epochs, num_workers=args.workers)
+            pat_sum = train_single_run(cfg, args.model, source="figshare", split_col="split", seed=seed, epochs_override=args.epochs, num_workers=args.workers, run_tag="main", evaluate_test=eval_test)
+            rnd_sum = train_single_run(cfg, args.model, source="figshare", random_split_leakage_control=True, seed=seed, epochs_override=args.epochs, num_workers=args.workers, evaluate_test=eval_test)
 
         fold_summaries = []
         for k in range(5):
-            s = train_single_run(cfg, args.model, source="figshare", fold=k, seed=seed, epochs_override=args.epochs, num_workers=args.workers)
+            s = train_single_run(cfg, args.model, source="figshare", fold=k, seed=seed, epochs_override=args.epochs, num_workers=args.workers, evaluate_test=eval_test)
             fold_summaries.append(s)
 
         keys = ["accuracy", "macro_precision", "macro_recall", "macro_f1", "macro_roc_auc", "ece"]

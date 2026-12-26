@@ -44,6 +44,16 @@ def create_run_dir(base_dir: Path, run_name: str) -> Path:
     return run_dir
 
 
+def accum_window_len(step_idx: int, n_batches: int, accum_steps: int) -> int:
+    """So microbatch thuc te trong cua so tich luy chua step_idx (1-based).
+
+    Cua so cuoi epoch co the ngan hon accum_steps; loss phai chia theo so thuc
+    de gradient la trung binh dung cua cua so do.
+    """
+    full = (n_batches // accum_steps) * accum_steps
+    return accum_steps if step_idx <= full else n_batches - full
+
+
 def compute_class_weights(labels: list[int], num_classes: int, device: torch.device) -> torch.Tensor:
     """Tính trọng số lớp nghịch đảo tần suất chuẩn hóa trên tập train."""
     counts = np.bincount(labels, minlength=num_classes).astype(np.float64)
