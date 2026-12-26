@@ -27,16 +27,19 @@ from torch.utils.data import DataLoader
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from cbir.morphology_lock import CFG as LOCKED_MORPH_CFG, verify_lock  # noqa: E402
+from data.binary_mask import read_mask
 from data.dataset import BrainMRIDataset, _seed_worker, get_transforms  # noqa: E402
 from models.segmenters import build_segmenter  # noqa: E402
 from train.losses_seg import BCEDiceLoss  # noqa: E402
 from train.metrics_seg import (  # noqa: E402
+    SliceMap, probability,
     compute_dice_iou,
     evaluate_probs_at_threshold,
     restore_prob_to_original,
     sweep_thresholds,
 )
 from train.train_cls import build_warmup_cosine_scheduler  # noqa: E402
+from train.seg_provenance import fingerprint
 from train.utils import get_git_commit, seed_everything  # noqa: E402
 
 MANIFEST_SHA_FILE = Path("data/processed/master_manifest.csv.sha256")
@@ -69,6 +72,8 @@ def load_figshare_seg_splits(
     if allow_test or not bool(seg_cfg["data"].get("lock_test", True)):
         raise PermissionError("Tập Test đang bị KHÓA trong giai đoạn thực nghiệm này. Không được phép mở Test!")
 
+    if default_cfg["preprocess"]["image_size"] != seg_cfg["data"]["image_size"] or seg_cfg["data"]["norm_mode"] != "imagenet":
+        raise ValueError("Inconsistent segmentation preprocessing")
     source = str(seg_cfg["data"]["source"])
     if source != "figshare":
         raise ValueError(f"Chỉ cho phép huấn luyện trên Figshare, nhận: {source}")
@@ -110,12 +115,7 @@ def load_figshare_seg_splits(
                 ip = Path(str(r.image_path))
                 mp = Path(str(r.mask_path))
                 img = read_gray_unicode(ip)
-                msk = read_gray_unicode(mp)
-                if img.shape != msk.shape:
-                    raise ValueError(f"Lệch kích thước ảnh/mask tại {r.image_id}: {img.shape} vs {msk.shape}")
-                uniq = set(np.unique(msk).tolist())
-                if not uniq.issubset({0, 1, 255}):
-                    raise ValueError(f"Giá trị mask không hợp lệ tại {r.image_id}: {uniq}")
+                read_mask(mp, img.shape)
                 mask_check["checked"] += 1
 
     info = {
@@ -144,6 +144,7 @@ def build_seg_loaders(
     norm_mode: str = "imagenet",
 ) -> tuple[DataLoader, DataLoader]:
     tf_train = get_transforms(default_cfg, is_train=True, norm_mode=norm_mode)
+    tf_train.set_random_seed(seed)
     tf_eval = get_transforms(default_cfg, is_train=False, norm_mode=norm_mode)
     # Đảm bảo tuyệt đối không có VerticalFlip
     for tf in (tf_train, tf_eval):
@@ -203,9 +204,14 @@ def evaluate_loader_224(
         probs = torch.sigmoid(logits.float()).cpu().numpy()[:, 0]
         gts = y.cpu().numpy()[:, 0]
         for p, g in zip(probs, gts):
+            probability(p)
+            if not g.any():
+                continue
             d, j = compute_dice_iou((p >= threshold).astype(np.uint8), (g > 0.5).astype(np.uint8))
             dices.append(d)
             ious.append(j)
+    if not dices:
+        raise ValueError("No nonempty GT for checkpoint selection")
     return {
         "val_loss": round(loss_sum / max(n_seen, 1), 6),
         "val_bce": round(bce_sum / max(n_seen, 1), 6),
@@ -222,7 +228,7 @@ def predict_val_original_coords(
     default_cfg: dict,
     device: torch.device,
     batch_size: int = 16,
-) -> tuple[list[np.ndarray], list[np.ndarray], float]:
+) -> tuple[list[SliceMap], list[SliceMap], float]:
     """Suy luận Validation, khôi phục probability map về hệ tọa độ ảnh gốc (512x512) và đo latency BS=1."""
     model.eval()
     tf_eval = get_transforms(default_cfg, is_train=False, norm_mode="imagenet")
@@ -233,18 +239,20 @@ def predict_val_original_coords(
         x = batch["image"].to(device, non_blocking=True)
         logits = model(x)
         p = torch.sigmoid(logits.float()).cpu().numpy()[:, 0]
-        probs_224.extend([p[i] for i in range(p.shape[0])])
+        probs_224.extend(SliceMap(i, pid, a) for i, pid, a in zip(batch["image_id"], batch["pid"], p, strict=True))
 
     # Khôi phục về kích thước ảnh gốc (512x512) & đọc GT gốc
     probs_orig, gts_orig = [], []
     for idx, r in enumerate(val_df.itertuples()):
-        gt = (read_gray_unicode(Path(str(r.mask_path))) > 127).astype(np.uint8)
-        oh, ow = gt.shape
-        probs_orig.append(restore_prob_to_original(probs_224[idx], oh, ow))
-        gts_orig.append(gt)
-
+        pred = probs_224[idx]
+        if (pred.image_id, pred.pid) != (r.image_id, r.patient_or_cluster_id):
+            raise ValueError(f"Misaligned inference at {r.image_id}")
+        gt = read_mask(Path(r.mask_path), read_gray_unicode(Path(r.image_path)).shape)
+        probs_orig.append(SliceMap(pred.image_id, pred.pid, restore_prob_to_original(pred.array, *gt.shape)))
+        gts_orig.append(SliceMap(r.image_id, r.patient_or_cluster_id, gt))
     # Đo độ trễ suy luận BS=1 trên GPU (50 lần sau 10 lần warmup)
-    dummy = torch.randn(1, 3, 224, 224, device=device)
+    size = default_cfg["preprocess"]["image_size"]
+    dummy = torch.randn(1, 3, size, size, device=device)
     for _ in range(10):
         _ = model(dummy)
     if device.type == "cuda":
@@ -266,8 +274,8 @@ def make_seg_plots(
     best_t: float,
     per_img_df: pd.DataFrame,
     val_df: pd.DataFrame,
-    probs_orig: list[np.ndarray],
-    gts_orig: list[np.ndarray],
+    probs_orig: list[SliceMap],
+    gts_orig: list[SliceMap],
     fig_dir: Path,
 ) -> None:
     fig_dir.mkdir(parents=True, exist_ok=True)
@@ -326,8 +334,8 @@ def make_seg_plots(
     for r_i, (group_lbl, idx) in enumerate(selected):
         row = val_df.iloc[idx]
         img = read_gray_unicode(Path(str(row["image_path"])))
-        gt = gts_orig[idx]
-        pr = (probs_orig[idx] >= best_t).astype(np.uint8)
+        gt = gts_orig[idx].array
+        pr = (probs_orig[idx].array >= best_t).astype(np.uint8)
         d_val = float(per_img_df.loc[idx, "dice"])
         hd_val = per_img_df.loc[idx, "hd95_px"]
         hd_str = f"{hd_val:.1f}px" if pd.notna(hd_val) else "NaN"
@@ -485,7 +493,7 @@ def train_full(default_cfg: dict, seg_cfg: dict) -> dict:
 
     out_dir = Path(seg_cfg["experiment"]["output_dir"])
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "config_snapshot.yaml").write_text(yaml.safe_dump(seg_cfg, allow_unicode=True), encoding="utf-8")
+    (out_dir / "config_snapshot.yaml").write_text(yaml.safe_dump({**seg_cfg, "preprocess": default_cfg["preprocess"]}, allow_unicode=True), encoding="utf-8")
     (out_dir / "data_integrity.json").write_text(json.dumps(data_info, indent=2), encoding="utf-8")
 
     tcfg = seg_cfg["training"]
@@ -553,7 +561,9 @@ def train_full(default_cfg: dict, seg_cfg: dict) -> dict:
                     raw_loss, raw_bce, raw_dl = criterion.forward_with_components(logits, y)
                     if not torch.isfinite(raw_loss):
                         raise RuntimeError(f"Non-finite training loss at epoch {epoch}, step {step_idx}!")
-                    loss = raw_loss / accum_steps
+                    window_start = (step_idx - 1) // accum_steps * accum_steps
+                    window_size = min(accum_steps, len(tr_loader) - window_start)
+                    loss = raw_loss / window_size
                     scaler.scale(loss).backward()
 
                     bs = x.size(0)
@@ -589,6 +599,8 @@ def train_full(default_cfg: dict, seg_cfg: dict) -> dict:
                     no_improve = 0
                     torch.save(
                         {
+                            "config_fingerprint": fingerprint({**seg_cfg, "preprocess": default_cfg["preprocess"]}),
+                            "preprocess": default_cfg["preprocess"],
                             "model_name": model.model_name,
                             "encoder_name": model.encoder_name,
                             "decoder_name": model.decoder_name,

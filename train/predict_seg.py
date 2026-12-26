@@ -9,9 +9,9 @@ Lưu ý khoa học bắt buộc:
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import sys
+import tempfile
 from pathlib import Path
 
 import cv2
@@ -24,7 +24,8 @@ from torch.utils.data import DataLoader
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from data.dataset import BrainMRIDataset, get_transforms  # noqa: E402
 from models.segmenters import build_segmenter  # noqa: E402
-from train.metrics_seg import restore_prob_to_original  # noqa: E402
+from train.seg_provenance import resolve_run
+from train.metrics_seg import probability, restore_prob_to_original  # noqa: E402
 from train.train_seg import load_figshare_seg_splits, read_gray_unicode  # noqa: E402
 
 
@@ -38,6 +39,7 @@ def write_png_unicode(path: Path, arr: np.ndarray) -> None:
 
 def compute_prediction_stats(prob_orig: np.ndarray, mask_orig: np.ndarray) -> dict[str, object]:
     """Tính các đặc trưng thống kê trên probability map & binary mask ở hệ tọa độ ảnh gốc."""
+    probability(prob_orig)
     eps = 1e-7
     p = np.clip(prob_orig.astype(np.float64), eps, 1.0 - eps)
     entropy_map = -(p * np.log(p) + (1.0 - p) * np.log(1.0 - p))
@@ -71,7 +73,13 @@ def export_split_predictions(
     out_root: Path,
     device: torch.device,
     batch_size: int = 16,
+    published_root: Path | None = None,
 ) -> pd.DataFrame:
+    if split_name not in ("train", "val") or not df.split.eq(split_name).all() or in_sample != (split_name == "train"):
+        raise ValueError("Forbidden split or mode")
+    if not np.isfinite(threshold) or not 0 <= threshold <= 1 or df.image_id.duplicated().any():
+        raise ValueError("Invalid threshold or duplicate prediction ID")
+    published_root = published_root or out_root
     model.eval()
     tf_eval = get_transforms(default_cfg, is_train=False, norm_mode="imagenet")
     loader = DataLoader(BrainMRIDataset(df, tf_eval, task="seg"), batch_size=batch_size, shuffle=False, num_workers=0)
@@ -80,6 +88,9 @@ def export_split_predictions(
     for batch in loader:
         x = batch["image"].to(device, non_blocking=True)
         p = torch.sigmoid(model(x).float()).cpu().numpy()[:, 0]
+        rows = df.iloc[len(probs_224):len(probs_224) + len(p)]
+        if list(batch["image_id"]) != rows.image_id.tolist() or list(batch["pid"]) != rows.patient_or_cluster_id.tolist():
+            raise ValueError("Prediction alignment mismatch")
         probs_224.extend([p[i] for i in range(p.shape[0])])
 
     mask_dir = out_root / split_name / "masks_orig"
@@ -117,10 +128,10 @@ def export_split_predictions(
                 "segmentation_threshold": float(threshold),
                 "orig_height": int(oh),
                 "orig_width": int(ow),
-                "model_input_size": 224,
+                "model_input_size": default_cfg["preprocess"]["image_size"],
                 "coord_system": "original_image_coords_via_bilinear_prob_resize",
-                "pred_mask_path": m_path.as_posix(),
-                "pred_prob_u16_path": p_path.as_posix(),
+                "pred_mask_path": (published_root / m_path.relative_to(out_root)).as_posix(),
+                "pred_prob_u16_path": (published_root / p_path.relative_to(out_root)).as_posix(),
                 **stats,
             }
         )
@@ -143,48 +154,45 @@ def main() -> None:
     seg_cfg = yaml.safe_load(Path(args.seg_config).read_text(encoding="utf-8"))
     exp_dir = Path(seg_cfg["experiment"]["output_dir"])
     ckpt_path = Path(args.checkpoint) if args.checkpoint else (exp_dir / "best_model.pt")
-    summary_path = exp_dir / "summary.json"
-    if not ckpt_path.is_file():
-        raise FileNotFoundError(f"Không tìm thấy checkpoint phân đoạn: {ckpt_path}")
-
-    if args.threshold is not None:
-        threshold = float(args.threshold)
-    elif summary_path.is_file():
-        threshold = float(json.loads(summary_path.read_text(encoding="utf-8"))["selected_threshold"])
-    else:
-        threshold = float(seg_cfg["training"]["default_threshold"])
-
-    out_root = Path(args.out_dir) if args.out_dir else (exp_dir / "predictions")
-    out_root.mkdir(parents=True, exist_ok=True)
-
-    train_df, val_df, data_info = load_figshare_seg_splits(default_cfg, seg_cfg, allow_test=False, verify_all_masks=False)
+    ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=True)
+    snapshot, threshold, ckpt_sha, config_id, summary = resolve_run(ckpt_path, ckpt, default_cfg, args.threshold)
+    train_df, val_df, data_info = load_figshare_seg_splits(default_cfg, snapshot, allow_test=False, verify_all_masks=False)
+    if data_info["manifest_sha256"] != summary["manifest_sha256"]:
+        raise ValueError("Checkpoint manifest mismatch")
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    model = build_segmenter(seg_cfg["model"]["name"], seg_cfg, pretrained=False).to(device)
-    ckpt = torch.load(ckpt_path, map_location=device, weights_only=False)
+    model = build_segmenter(snapshot["model"]["name"], snapshot, pretrained=False).to(device)
     model.load_state_dict(ckpt["state_dict"], strict=True)
-    ckpt_sha = hashlib.sha256(ckpt_path.read_bytes()).hexdigest()
+    out_root = Path(args.out_dir) if args.out_dir else ckpt_path.parent / "predictions"
+    if out_root.exists():
+        raise FileExistsError(f"Prediction cache already exists: {out_root}")
+    out_root.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".seg-export-", dir=out_root.parent) as tmp:
+        staging = Path(tmp) / "predictions"
+        df_tr = export_split_predictions(model, train_df, "train", True, default_cfg, threshold, ckpt_sha, staging, device, published_root=out_root)
+        df_va = export_split_predictions(model, val_df, "val", False, default_cfg, threshold, ckpt_sha, staging, device, published_root=out_root)
 
-    df_tr = export_split_predictions(model, train_df, "train", True, default_cfg, threshold, ckpt_sha, out_root, device)
-    df_va = export_split_predictions(model, val_df, "val", False, default_cfg, threshold, ckpt_sha, out_root, device)
-
-    meta = {
-        "checkpoint": ckpt_path.as_posix(),
-        "checkpoint_sha256": ckpt_sha,
-        "segmentation_threshold": threshold,
-        "manifest_sha256": data_info["manifest_sha256"],
-        "test_locked": True,
-        "train_count": len(df_tr),
-        "train_in_sample": True,
-        "train_empty_masks": int(df_tr["empty_mask_flag"].sum()),
-        "val_count": len(df_va),
-        "val_in_sample": False,
-        "val_empty_masks": int(df_va["empty_mask_flag"].sum()),
-        "leakage_note": (
-            "Dự đoán trên tập Train là IN-SAMPLE từ checkpoint đã huấn luyện trên toàn bộ Train; "
-            "tuyệt đối không dùng làm OOF sạch cho Quality Estimator hoặc Adaptive Gating."
-        ),
-    }
-    (out_root / "export_summary.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
+        meta = {
+            "config_fingerprint": config_id,
+            "inference_precision": "float32",
+            "ordered_image_ids": {"train": train_df.image_id.tolist(), "val": val_df.image_id.tolist()},
+            "checkpoint": ckpt_path.as_posix(),
+            "checkpoint_sha256": ckpt_sha,
+            "segmentation_threshold": threshold,
+            "manifest_sha256": data_info["manifest_sha256"],
+            "test_locked": True,
+            "train_count": len(df_tr),
+            "train_in_sample": True,
+            "train_empty_masks": int(df_tr["empty_mask_flag"].sum()),
+            "val_count": len(df_va),
+            "val_in_sample": False,
+            "val_empty_masks": int(df_va["empty_mask_flag"].sum()),
+            "leakage_note": (
+                "Dự đoán trên tập Train là IN-SAMPLE từ checkpoint đã huấn luyện trên toàn bộ Train; "
+                "tuyệt đối không dùng làm OOF sạch cho Quality Estimator hoặc Adaptive Gating."
+            ),
+        }
+        (staging / "export_summary.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
+        staging.rename(out_root)
     print("EXPORT PREDICTIONS OK:", json.dumps(meta, indent=2, ensure_ascii=False), flush=True)
 
 

@@ -13,6 +13,8 @@ from albumentations.pytorch import ToTensorV2
 from sklearn.model_selection import StratifiedGroupKFold, StratifiedShuffleSplit
 from torch.utils.data import DataLoader, Dataset
 
+from data.binary_mask import read_mask, read_png
+
 
 def get_transforms(cfg: dict, is_train: bool = True, norm_mode: str = "imagenet") -> A.Compose:
     """Tạo pipeline tiền xử lý & tăng cường dữ liệu bảo toàn giải phẫu (cấm VerticalFlip)."""
@@ -22,7 +24,7 @@ def get_transforms(cfg: dict, is_train: bool = True, norm_mode: str = "imagenet"
 
     size = int(prep["image_size"])
     norm = prep["normalize"][norm_mode]
-    ops: list[A.BasicTransform] = [A.Resize(size, size, interpolation=cv2.INTER_AREA)]
+    ops: list[A.BasicTransform] = [A.Resize(size, size, interpolation=cv2.INTER_AREA, mask_interpolation=cv2.INTER_NEAREST)]
 
     if is_train:
         rot = float(aug.get("rotate_deg", 15))
@@ -63,18 +65,18 @@ class BrainMRIDataset(Dataset):
 
     def __getitem__(self, idx: int) -> dict[str, object]:
         r = self.df.iloc[idx]
-        img_gray = cv2.imread(str(r["image_path"]), cv2.IMREAD_GRAYSCALE)
+        img_gray = read_png(Path(r["image_path"]), cv2.IMREAD_GRAYSCALE)
         if img_gray is None:
             raise FileNotFoundError(f"Không đọc được ảnh: {r['image_path']}")
         img_rgb = np.stack([img_gray, img_gray, img_gray], axis=-1)
 
         if self.task == "seg":
             mpath = str(r["mask_path"])
-            if mpath and Path(mpath).exists():
-                msk = cv2.imread(mpath, cv2.IMREAD_GRAYSCALE)
-                msk_bin = (msk > 127).astype(np.uint8)
+            required = r.get("source_dataset", "figshare") == "figshare" or str(r.get("has_mask", "")).lower() == "true"
+            if required or mpath:
+                msk_bin = read_mask(Path(mpath), img_gray.shape)
             else:
-                msk_bin = np.zeros_like(img_gray, dtype=np.uint8)
+                msk_bin = np.zeros_like(img_gray)
             aug = self.transform(image=img_rgb, mask=msk_bin)
             mask_t = aug["mask"].unsqueeze(0).float()
             return {

@@ -1,23 +1,48 @@
 """Chỉ số đánh giá phân đoạn nhị phân (Dice, IoU, HD95 theo pixel) và khôi phục tọa độ mask."""
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import cv2
 import numpy as np
 import pandas as pd
 from scipy.ndimage import binary_erosion, distance_transform_edt
 
 
+from data.binary_mask import binary
+
+
+@dataclass(frozen=True)
+class SliceMap:
+    image_id: str
+    pid: str
+    array: np.ndarray
+
+
+def probability(p: np.ndarray) -> np.ndarray:
+    if not isinstance(p, np.ndarray) or p.ndim != 2 or not p.size or p.dtype.kind not in "fui" or not (0 <= p.min() and p.max() <= 1):
+        raise ValueError("Expected a finite 2D probability map in [0,1]")
+    return p
+
+
+def mask_pair(pred, gt):
+    if pred.shape != gt.shape:
+        raise ValueError(f"Mask shape mismatch: {pred.shape} vs {gt.shape}")
+    return binary(pred), binary(gt)
+
+
 def restore_prob_to_original(prob_map: np.ndarray, orig_h: int, orig_w: int) -> np.ndarray:
     """Khôi phục bản đồ xác suất (H_in, W_in) về kích thước ảnh gốc (orig_h, orig_w) bằng nội suy tuyến tính."""
+    probability(prob_map)
     if prob_map.shape == (orig_h, orig_w):
         return prob_map.astype(np.float32, copy=False)
     restored = cv2.resize(prob_map.astype(np.float32), (int(orig_w), int(orig_h)), interpolation=cv2.INTER_LINEAR)
-    return np.clip(restored, 0.0, 1.0)
+    return probability(restored)
 
 
 def restore_mask_to_original(mask_bin: np.ndarray, orig_h: int, orig_w: int) -> np.ndarray:
     """Khôi phục mask nhị phân (H_in, W_in) về kích thước ảnh gốc (orig_h, orig_w) bằng nearest-neighbor."""
-    src = (mask_bin > 0).astype(np.uint8)
+    src = binary(mask_bin).astype(np.uint8)
     if src.shape == (orig_h, orig_w):
         return src
     restored = cv2.resize(src, (int(orig_w), int(orig_h)), interpolation=cv2.INTER_NEAREST)
@@ -31,8 +56,7 @@ def compute_dice_iou(pred_bin: np.ndarray, gt_bin: np.ndarray) -> tuple[float, f
     - Cả pred và gt đều rỗng -> Dice = 1.0, IoU = 1.0.
     - Một bên rỗng, một bên không rỗng -> Dice = 0.0, IoU = 0.0.
     """
-    p = pred_bin.astype(bool)
-    g = gt_bin.astype(bool)
+    p, g = mask_pair(pred_bin, gt_bin)
     p_sum = int(p.sum())
     g_sum = int(g.sum())
     if p_sum == 0 and g_sum == 0:
@@ -63,8 +87,7 @@ def compute_hd95(pred_bin: np.ndarray, gt_bin: np.ndarray) -> float:
     - Cả pred và gt đều rỗng -> 0.0 px.
     - Một bên rỗng, một bên không rỗng -> np.nan (không xác định hình học; ghi nhận riêng số ca rỗng).
     """
-    p = pred_bin.astype(bool)
-    g = gt_bin.astype(bool)
+    p, g = mask_pair(pred_bin, gt_bin)
     p_any = bool(p.any())
     g_any = bool(g.any())
     if not p_any and not g_any:
@@ -84,17 +107,27 @@ def compute_hd95(pred_bin: np.ndarray, gt_bin: np.ndarray) -> float:
 
 
 def evaluate_probs_at_threshold(
-    probs: list[np.ndarray],
-    gts: list[np.ndarray],
+    probs: list[SliceMap],
+    gts: list[SliceMap],
     meta_df: pd.DataFrame,
     threshold: float,
     compute_hd: bool = True,
 ) -> tuple[dict, pd.DataFrame]:
     """Đánh giá toàn tập theo 1 ngưỡng nhị phân hóa xác định trước."""
+    if not np.isfinite(threshold) or not 0 <= threshold <= 1:
+        raise ValueError("Invalid probability threshold")
+    if not len(meta_df) or len(probs) != len(meta_df) or len(gts) != len(meta_df):
+        raise ValueError("Incomplete evaluation cohort")
+    ids = meta_df[["image_id", "patient_or_cluster_id"]]
+    if ids.isna().any().any() or ids.astype(str).apply(lambda col: col.str.strip().eq("")).any().any() or ids.image_id.duplicated().any():
+        raise ValueError("Missing or duplicate identity")
     records = []
-    for i in range(len(probs)):
-        p_bin = (probs[i] >= threshold).astype(np.uint8)
-        g_bin = (gts[i] > 0).astype(np.uint8)
+    for i, key in enumerate(ids.itertuples(index=False, name=None)):
+        pred, gt = probs[i], gts[i]
+        if any(not isinstance(m, SliceMap) or (m.image_id, m.pid) != key for m in (pred, gt)):
+            raise ValueError(f"Prediction/GT identity mismatch at {key}")
+        p_bin = probability(pred.array) >= threshold
+        g_bin = binary(gt.array)
         dice, iou = compute_dice_iou(p_bin, g_bin)
         hd95 = compute_hd95(p_bin, g_bin) if compute_hd else float("nan")
         r = meta_df.iloc[i]
@@ -136,8 +169,8 @@ def evaluate_probs_at_threshold(
 
 
 def sweep_thresholds(
-    probs: list[np.ndarray],
-    gts: list[np.ndarray],
+    probs: list[SliceMap],
+    gts: list[SliceMap],
     meta_df: pd.DataFrame,
     t_min: float = 0.35,
     t_max: float = 0.65,
