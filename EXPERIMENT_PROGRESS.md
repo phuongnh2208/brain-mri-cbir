@@ -203,3 +203,18 @@ Sáu tài liệu tại `outputs/thesis_experiments/04_4_morphology/` xác địn
   - **Metrics Validation (`458` ảnh, `τ = 0.35`) khớp 0 sai lệch:** Tumor-only Dice = **`0.761473`** *(95% CI PID bootstrap `[0.70393, 0.81373]`, Δ vs `0.50` = `+0.00391 [0.00165, 0.00638]`)*, Mean IoU = **`0.666488`** *(95% CI `[0.60495, 0.72499]`)*, Patient Macro Dice = **`0.758604`** *(95% CI `[0.68267, 0.82456]`)*, HD95 = **`25.5107 px`** mean / **`11.1803 px`** median (`445` ca hợp lệ, `13` ca empty pred = `NaN`; đơn vị pixel ảnh gốc). Empty predictions: Train `28` (tổng fallback `< 0.1%` hoặc rỗng: `38`), Val `13` (tổng fallback: `18`).
 - **Kiểm thử hồi quy & Negative Controls:** `test_segmentation.py` (**7/7**), `test_segmentation_integrity.py` (**12/12**, phủ đủ 24 điều kiện đối chứng âm gồm mutant CSV/summary/metadata), `test_dinov3_hpo.py` (**6/6**), `test_modern_convnext.py` (**6/6**), `test_morphology.py` (**6/6**), `test_morphology_integrity.py` (**8/8**), `test_cbir_global.py` (**8/8**), `data/test_dataset.py` (**4/4**), GPU Smoke Test **PASS** (`VRAM = 1.0024 GB`, `reload_diff = 0.0`).
 - **Quyết định cổng Go/No-Go:** **`PASS / READY FOR STAGE 4.6`** — **không cần retrain** baseline `ResNet-50 + U-Net`. Toàn bộ artifact audit tại `outputs/thesis_experiments/04_5_segmentation/4.5.1-integrity-v1/` (gồm `gate_decision.json`) và tài liệu quản lý tại `docs/experiments/04_5_segmentation/` (`STAGE4_5_1_{REVIEW,FIX_REPORT,TEST_REPORT,HANDOFF}.md`, `ROI_RETRIEVAL_PROTOCOL.md`, `ORACLE_FUSION_STUDY_DESIGN.md`). Chờ duyệt trước khi chuyển sang Stage 4.6.
+
+---
+
+## Đính chính & Pre-Stage 4.6 Hygiene Patch (2026-12-26)
+
+Tag `stage4.5.1-accepted` đánh dấu trạng thái trước khi vá. Số liệu các mục trên giữ nguyên; xem mục "Đính chính 2026-12-26" cuối `OVERNIGHT_EXPERIMENT_REPORT.md` cho phần diễn giải thay thế (kết luận so sánh encoder, HPO, trạng thái Test, `morph_delta_random`).
+
+| Commit | Nội dung |
+|---|---|
+| `2adb762` | Seed RNG Albumentations 2.x theo worker + `set_random_seed` khi `num_workers=0`; test so pixel giữa hai tiến trình, `num_workers = 0` và `2` (đối chứng âm: bỏ bản vá thì test FAIL) |
+| `68e2068` | `train_cls.py`: bắt buộc `--eval-test` hoặc `--val-only` cho mọi mode (standard, leakage_control, dev_control, cv5, week3_suite), thiếu cờ báo lỗi trước khi train; chia loss đúng cho cửa sổ tích lũy cuối epoch ở `train_cls`, `dinov3_hpo`, `retrain_dinov3_trial3` |
+| `05ffb3a` | `report_and_maybe_prune`: `trial.report` ở mọi epoch của mọi trial; study/output v2 mới, từ chối chạy lại v1.1 |
+| `3f5d9d5` | `ORACLE_FUSION_STUDY_DESIGN.md` v2 (nested PID-CV, Δ_min chốt trước) và hiệu chỉnh `ROI_RETRIEVAL_PROTOCOL.md` |
+
+Không train lại, không mở Test, không đổi `morphology_lock` `4.4.2.1-v1` và hai tài liệu được băm.

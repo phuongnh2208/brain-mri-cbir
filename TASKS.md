@@ -11,6 +11,12 @@
 
 ---
 
+## Cập nhật trạng thái thực tế (2026-12-26) — số liệu xem `EXPERIMENT_PROGRESS.md`
+
+- **Đã xong (có log):** Giai đoạn 1 (kiểm toán dữ liệu, manifest khóa), Tác vụ A (ResNet-50/ConvNeXt-Tiny/Swin-Tiny + Grad-CAM++ đã sửa), Global Retrieval 4.1–4.3, Morphology 4.4.2.1-v1 (protocol locked), DINOv3 HPO v1.1 + confirmatory Trial 3, Segmentation baseline ResNet-50 + U-Net (4.5) và audit độc lập 4.5.1 (tag `stage4.5.1-accepted`).
+- **Chưa làm:** ConvNeXt/Swin + UPerNet, Retrieval ROI (Stage 4.6), Oracle/Gating, OOD LGG, Web app, báo cáo/luận văn Ch.1–5.
+- **Trạng thái Test:** chưa mở cho Retrieval và Segmentation; ĐÃ mở cho Classification và Grad-CAM++. Validation (34 PID) đã dùng nhiều lần → kết quả trên Validation là bằng chứng phát triển.
+- Các checkbox chi tiết bên dưới còn theo kế hoạch ban đầu, chưa đồng bộ hoàn toàn; số liệu đúng theo `EXPERIMENT_PROGRESS.md`.
 ## Bảng Điều khiển Tiến độ Tổng thể & Cổng Kiểm soát
 
 | Mốc / Cổng | Hạn chót | Chặng | Điều kiện Nghiệm thu (Definition of Done) | Trạng thái |
@@ -95,10 +101,10 @@
   - [x] Chạy **Thí nghiệm Đối chứng Rò rỉ (`random_split_leakage_control`)** (`99,35%` ảnh test lộ bệnh nhân → `Test Acc = 97,17%`, `Macro-F1 = 96,85%`, chứng minh tỷ lệ lỗi thực tế cao gấp **`2,5×–3,6×`** và số ca đoán sai tự tin `> 0,90` tăng gấp **`4,8×`** khi sang bệnh nhân mới); lưu tổng hợp tại `outputs/cls/week3_resnet50_suite_summary.json` và hình `docs/figures/w3/fig_week3_leakage_control.png`.
 
 ### Tuần 4 (`14/12 – 20/12/2026` | `25,0h`) — Mở rộng Họ Mô hình Phân lớp, XAI & Chốt Mốc `M2`
-- [ ] **`[Mức 2]` Huấn luyện nhóm CNN hiện đại & Vision Transformer trên Figshare:**
+- [x] **`[Mức 2]` Huấn luyện nhóm CNN hiện đại & Vision Transformer trên Figshare:**
   - [ ] Huấn luyện `ConvNeXt-Tiny` (`224×224`, `BS = 16 × 2 = 32`, `AMP FP16`, `lr = 1e-4`).
   - [ ] Huấn luyện `Swin-Tiny` (`224×224`, `BS = 16 × 2 = 32`, `AMP FP16`, kiểm tra kỹ `Warmup 5 epochs`).
-- [ ] **`[Mức 2]` Giải thích mô hình thị giác (`train/xai.py`):**
+- [x] **`[Mức 2]` Giải thích mô hình thị giác (`train/xai.py`):**
   - [ ] Cài đặt **`Grad-CAM++`** cho `ResNet-50`, `ConvNeXt-Tiny`, `Swin-Tiny` *(và **`Attention Rollout`** nếu chạy nhóm ViT ở Mức 3)*.
   - [ ] Xuất lưới đối chiếu trực quan trên tập `val`/`test` gồm **6 ca dự đoán đúng điển hình** (2 ca mỗi loại u) và **6 ca dự đoán sai / độ tự tin thấp** để kiểm chứng mô hình tập trung vào khối u thay vì viền sọ hay nhiễu nền.
 - [ ] **`[Mức 3 - Tùy chọn nếu dư giờ trước 20/12]` Huấn luyện Foundation Models Tác vụ A:**
@@ -114,7 +120,7 @@
 ## GIAI ĐOẠN 3: Tác vụ B — Phân đoạn Khối u, Kiểm định Thống kê & Chốt Model (Tuần 5a–7 | `64h`)
 
 ### Tuần 5a (`21/12 – 24/12/2026` | `14,0h`) — Khung Phân đoạn & Baseline `ResNet-50 + U-Net`
-- [ ] **`[Mức 1]` Xây dựng mô hình, hàm mất mát & chỉ số Phân đoạn (`models/segmenters.py`, `train/losses_seg.py`, `train/metrics_seg.py`):**
+- [x] **`[Mức 1]` Xây dựng mô hình, hàm mất mát & chỉ số Phân đoạn (`models/segmenters.py`, `train/losses_seg.py`, `train/metrics_seg.py`):**
   - [ ] Viết `build_segmenter(model_name, cfg)` tạo kiến trúc phân đoạn nhị phân (`classes=1`):
     1. `ResNet-50 + U-Net` (`smp.Unet("resnet50", encoder_weights="imagenet", classes=1)`)
     2. `ConvNeXt-Tiny + UPerNet` (`smp.UPerNet("tu-convnext_tiny", ...)` kèm `grad_checkpointing`)
@@ -123,7 +129,7 @@
   - [ ] Viết bộ chỉ số phân đoạn chuẩn trong `train/metrics_seg.py`:
     - Trên lát cắt có u: **`Tumor-Only Dice (DSC)`**, **`Mean IoU (Jaccard)`**, **`HD95` (95th Percentile Hausdorff Distance, đơn vị pixel)**.
     - Trên tập có lát không u (`BRISC`, `LGG-FLAIR`): bổ sung **`All-Slices Dice`** và **`False Mask Rate (FMR %)`**; với `Figshare` xuất `N/A`.
-- [ ] **`[Mức 1]` Huấn luyện `ResNet-50 + U-Net` & Quét ngưỡng $\tau$:**
+- [x] **`[Mức 1]` Huấn luyện `ResNet-50 + U-Net` & Quét ngưỡng $\tau$:**
   - [ ] Viết `train/train_seg.py` và huấn luyện `ResNet-50 + U-Net` trên `Figshare` (`BS = 16 × 2 = 32`, `AMP FP16` forward + `FP32` loss).
   - [ ] Quét ngưỡng nhị phân hóa tối ưu $\tau \in [0.35, 0.65]$ (bước `0.05`) trên tập **`val`** (tuyệt đối không chạm tập `test`).
   - [ ] Viết cuốn chiếu **Chương 3 — Phần 1** (*Cơ sở lý thuyết kiến trúc mô hình, tối ưu hóa VRAM & kết quả Tác vụ A*).

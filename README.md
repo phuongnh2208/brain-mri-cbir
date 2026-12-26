@@ -156,3 +156,12 @@ python -u train/train_cls.py --model resnet50 --mode week3_suite
 1. **Chia tập tuyệt đối theo bệnh nhân (`PID` / `pseudo-patient cluster`):** Mọi script chia tập, `DataLoader` và chỉ mục `FAISS` bắt buộc kiểm tra `assert` giao tập `PID` giữa `train`, `val`, `test` bằng rỗng.
 2. **Khóa cứng tập `Test`:** Không sử dụng tập `test` để tinh chỉnh siêu tham số, chọn epoch dừng sớm, ngưỡng nhị phân hóa mask $\tau$ hay trọng số kết hợp $\alpha$. Trong đánh giá CBIR (`Gallery = Train`, `Query = Test`), Phương án B chỉ được cắt ROI từ **mask do mô hình phân đoạn dự đoán**, tuyệt đối không dùng mask nhãn gốc của tập `test`.
 3. **Ghi nhận đầy đủ hồ sơ lượt chạy:** Mọi lượt huấn luyện đọc cấu hình từ `configs/*.yaml`, cố định `seed` (`random`, `numpy`, `torch`, `cudnn.deterministic=True`), và tự động lưu kèm tệp cấu hình, `commit hash`, `VRAM đỉnh (GB)` cùng thời gian chạy vào `outputs/` mà không ghi đè kết quả cũ.
+
+---
+
+## 7. Trạng thái hiện tại (2026-12-26)
+
+- Đã hoàn tất và kiểm toán: Giai đoạn 1–4.3, Morphology `4.4.2.1-v1` (locked), Segmentation baseline `ResNet-50 + U-Net` (Stage 4.5) cùng audit độc lập Stage 4.5.1 (tag `stage4.5.1-accepted`). Chi tiết số liệu: `EXPERIMENT_PROGRESS.md`.
+- Chưa làm: ROI Retrieval (Stage 4.6), Oracle/Gating, UPerNet, Web app hoàn chỉnh.
+- **Trạng thái tập Test:** đóng đối với Retrieval và Segmentation; đã mở cho Classification và Grad-CAM++. Lệnh huấn luyện phân loại bắt buộc `--eval-test` hoặc `--val-only`.
+- Validation (34 PID) được dùng lặp lại cho nhiều quyết định nên là bằng chứng phát triển, không phải ước lượng độc lập.

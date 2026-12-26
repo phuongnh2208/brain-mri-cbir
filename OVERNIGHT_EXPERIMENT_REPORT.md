@@ -205,3 +205,16 @@ git status --short
 2. **Phê duyệt & Chạy ROI Retrieval (4 nhánh R0–R3) + Oracle Study** trên Official Validation theo đúng `ROI_RETRIEVAL_PROTOCOL.md` và `ORACLE_FUSION_STUDY_DESIGN.md` sau khi chọn encoder.
 3. **Đánh giá Go/No-Go cho Adaptive Gating & 5-fold OOF Segmentation:** Chỉ chạy 5-fold OOF segmentation nếu Oracle Study chứng minh headroom có ý nghĩa thống kê.
 4. **Mở rộng Segmentation (nếu cần cải thiện Glioma):** Huấn luyện `ConvNeXt-Tiny + UPerNet` (`micro_batch=8, accum_steps=4, grad_checkpointing=true`) trên Figshare Validation trước khi mở khóa tập Test cuối cùng.
+
+---
+
+## Đính chính 2026-12-26 (Pre-Stage 4.6 review) — giữ nguyên các số liệu ở trên
+
+Các số liệu ở mục 1–13 **không bị sửa**. Các diễn giải dưới đây thay thế cho những câu tương ứng:
+
+1. **"Vượt trội ConvNeXt V1 trên cả hai trục" (mục 7) — quá mạnh.** Theo CI 95% paired cluster bootstrap (34 PID): chỉ `D1 − ConvNeXt V1` trên trục hình thái loại trừ 0 (+0,012527 [+0,002557; +0,023204]). Trục semantic của cả D1 và Trial 3 đều có CI chứa 0 (D1: [−0,001820; +0,005488]; Trial 3: [−0,000039; +0,008214]); hình thái của Trial 3 cũng chứa 0 ([−0,002983; +0,019392]). Cách viết đúng: D1 và Trial 3 nằm trên biên Pareto quan sát được; chỉ D1 có bằng chứng thống kê hơn ConvNeXt V1 ở trục hình thái.
+2. **Lợi thế hình thái so với ngẫu nhiên (`morph_delta_random`, cùng tập Validation, không có trong bảng mục 7):** ConvNeXt V1 +0,0413; DINOv3 D1 +0,0538; DINOv3 Trial 3 +0,0497 (baseline ngẫu nhiên nDCG@10 ≈ 0,5345; dư địa tối đa ≈ 0,4655). Các encoder toàn ảnh mới khai thác khoảng 9–12% dư địa; chênh lệch giữa encoder nhỏ so với mức này. Không so trực tiếp với trung vị ngẫu nhiên 0,525–0,598 của Train (tập khác).
+3. **Kết luận HPO (mục 6):** Chỉ 4 cấu hình (Trial 0–3) chạy đủ epoch; Trial 4–9 bị prune ở epoch 6 do lỗi `trial.report` nằm sau điều kiện startup. Kết luận đúng: *"HPO v1.1 (4 cấu hình chạy đủ, pruner lỗi) không vượt được baseline D1"*, chưa phải bằng chứng D1 tối ưu. Lỗi đã sửa ở commit `05ffb3a`; chạy lại phải dùng `configs/dinov3_hpo_v2.yaml` (study `dinov3_convnext_tiny_tpe_v2`, output `dinov3_hpo_v2`), v1.1 giữ nguyên. Giới hạn còn lại: checkpoint và pruning vẫn dựa trên Macro-F1 nội bộ, không phải nDCG.
+4. **Trạng thái tập Test (mục 11 "Hoàn toàn đóng") — chỉ đúng cho Retrieval và Segmentation.** Test đã mở cho Classification (Giai đoạn 2) và Grad-CAM++ (3.1, việc sửa CAM diễn ra sau khi quan sát lỗi trên Test).
+5. **Tái lập augmentation:** các lượt Classification/HPO/Trial 3 trước 2026-12-26 không seed RNG Albumentations 2.x nên không tái lập bit-exact luồng augmentation (checkpoint đã lưu vẫn hợp lệ, không cần train lại). Từ commit `2adb762` đã seed theo worker và có test so pixel giữa hai tiến trình.
+6. **Giới hạn còn lại (không đổi trong đợt này):** `cbir/morphology_lock.py` chỉ băm config + hai tài liệu, không băm code scorer (giữ nguyên theo ràng buộc lock `4.4.2.1-v1`); `ROI_RETRIEVAL_PROTOCOL.md` ghi median/IQR (trước đó ghi MAD) và nhánh R3 có lợi thế cấu trúc; 34 PID Validation đã dùng lặp lại cho chọn checkpoint, ngưỡng, encoder và sắp tới fusion.
